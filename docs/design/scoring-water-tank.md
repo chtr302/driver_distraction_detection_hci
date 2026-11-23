@@ -142,8 +142,18 @@ already hold) evaluated offline. In-car recordings (week 3) must add an "eyes on
 Rejected for now: higher thresholds only (35 deg / 25 deg reaches 1% of NTHU-18 head_aside runs), speed gating
 (no speed signal in the hardware).
 
+### Option C measured (2026-11-23, `python lab/eval/gaze_eval.py`)
+Gaze from the `eyeLook*` blendshapes, relative to calibration, added to head pose (head + k x gaze) or used as a gate
+(head away and eyes not turned back toward the road). Same data, same 3 s / 0.5 s rule:
+- Blendshape gaze is noisy: |h| p90 0.40 on head_normal awake frames vs 0.59 on head_aside; corr(yaw, h) +0.23.
+- No variant beats head pose alone. Head only, yaw 25: UTA 0.76/h, SUST 20.9 onsets/h, head_aside recall 0.42;
+  yaw 30: 0.25/h, 14.6/h, 0.30. Gaze variants sit on the same trade-off: k +20 gives recall 0.50 but SUST 22.7/h and
+  UTA 3.9/h; the gate 0.1 gives SUST 15.7/h at recall 0.28 (no better than yaw 30).
+- Conclusion: blendshape gaze adds no information here. Not tried: gaze from the iris landmarks (468-477, present in
+  the processed CSVs but not in the cache). Distraction stays silent (option E).
+
 ## Open questions
-- Distraction false alerts in real cars (SUST <= 19/h): option C, then in-car labels, before it may sound.
+- Distraction false alerts in real cars (SUST <= 19/h): iris-based gaze and/or in-car labels before it may sound.
 - Whether distraction may be muted (implemented: no).
 - Team lead sign-off on the proposed rule.
 - Exact beep patterns for L1/L2/L3 on the existing buzzer (they must sound different).
