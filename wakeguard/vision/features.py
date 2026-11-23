@@ -131,3 +131,13 @@ def ela_deg(lids: np.ndarray, width: int, height: int) -> np.ndarray:
         nu, nl = _lid_normal(p[:, k:k + 7]), _lid_normal(p[:, k + 7:k + 14])
         out.append(np.degrees(np.arccos(np.clip(np.einsum("nk,nk->n", nu, nl), -1, 1))))
     return np.stack(out, axis=1)
+
+
+def face_inputs(res) -> tuple[np.ndarray, np.ndarray, np.ndarray] | None:
+    """FaceResult (wakeguard/vision/face_types) -> (blend (8,), eye_xy (12, 2), tf (16,)), or None without a face."""
+    from wakeguard.vision.face_types import BLENDSHAPE_NAMES
+    if not res.found:
+        return None
+    idx = [BLENDSHAPE_NAMES.index(n) for n in BLEND_FEATURES]
+    return (res.blendshapes[idx].astype(np.float64), res.landmarks[EAR_POINTS, :2].astype(np.float64),
+            res.matrix.reshape(16).astype(np.float64))

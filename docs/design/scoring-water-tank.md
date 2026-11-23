@@ -4,9 +4,13 @@ last-reviewed: 2026-11-23
 ---
 # Scoring and alert levels
 
-## Current implementation (until the change below is coded)
-Constants live in `wakeguard/config.py` (MAX_SCORE 150, LV1 50, LV2 100, +5 model, +3 pose, -2 decay).
-Logic in `wakeguard/rules/water_tank.py`: one water tank, counted per frame, drives both yellow (50) and red (100).
+## Current implementation (2026-11-23)
+The layered rule below is implemented in `wakeguard/rules/` (closure, drowsiness, microsleep, distraction, health,
+arbiter), driven by `wakeguard/monitor.py` and `wakeguard/state_machine.py`; parameters in `wakeguard/config.py`
+("ALERT RULES"); live app `python -m wakeguard.app`. Status: team lead agreed the direction on 2026-11-23
+("đúng"); exact beep patterns still open (week 2).
+The old water tank (`wakeguard/rules/water_tank.py`: MAX_SCORE 150, LV1 50, LV2 100, +5 / -2) is kept only for the
+old MLP baseline and the webcam demo; the product no longer uses it.
 
 ## Alert outputs (decided 2026-11-06)
 | Level | Score | LED | Buzzer (`wakeguard/io/feedback.py`) | Mute |
@@ -60,7 +64,7 @@ Today's rule is about 11× over the drowsiness budget, and its red is about 500�
 The main design error: the "drowsiness" warning is a one-second event, while the references treat drowsiness as a
 state over minutes and keep short eye closures as a separate, more urgent level.
 
-## Proposed rule (2026-11-23, awaiting team lead sign-off)
+## Layered rule (proposed 2026-11-23, implemented in `wakeguard/rules/`)
 Three layers, each with its own job:
 
 | Layer | Trigger | Output | Mute |
@@ -68,7 +72,13 @@ Three layers, each with its own job:
 | **L1 drowsiness** (state) | share of face frames in the last 120 s with EMA(z) > 2.0 is ≥ 30%; at least half the window has a face; then 5 min refractory | yellow LED + 3 short beeps once; message "Bạn đang buồn ngủ, hãy nghỉ" stays on screen until acknowledged or 5 min | beep only |
 | **L2 microsleep** | eyes closed continuously ≥ 2.0 s | red LED, 0.25 s on / 0.15 s off until the eyes are open again for 1 s | **no** |
 | **L3 sleep** | eyes closed continuously ≥ 3.0 s (≥ 6 s: same, plus message "không phản hồi") | red LED, continuous tone until the eyes are open again for 2 s | **no** |
-| **No face** | no face for > 10 s after calibration | screen message; one beep at onset, at most once every 5 min | n/a |
+| **Distraction** (added 2026-11-23) | head turned > 25 deg (yaw) or down > 20 deg (pitch) from the calibration pose, 3 s accumulated (on-road gaps < 0.5 s ignored; face lost right after looking away counts) | yellow LED, repeating "distraction" pattern until back on the road 1 s | **no** (proposal: 3 s away at 60 km/h is 50 m blind) |
+| **No face** | no face for > 10 s (also before calibration ends) | blue LED, screen message; one beep at onset, at most once every 5 min; state DEGRADED | n/a |
+| **Fault** | camera delivers no frame for 2 s | white LED, message "hệ thống KHÔNG giám sát được"; one beep per journey (Euro NCAP); state FAULT | n/a |
+
+Priority when several hold (`arbiter.py`): L3 > L2 > fault > distraction > L1 > no face / degraded > calibrating > ok.
+Slow processing (< 8 fps over 5 s) also gives DEGRADED. L2/L3 hold their alert while it is active: a second closure
+run before the eyes have been open 1 s (2 s for L3) continues the same alert instead of starting a new one.
 
 Rules shared by all layers:
 - Eyes closed = both `eyeBlink` > the driver's calibration baseline + 0.3 **and** both EARs < 0.7 × baseline EAR.
@@ -101,6 +111,19 @@ TPR = share of sequences reaching the layer: NTHU-18 sleepy/slowBlink sequences,
   gives 0.49/h at 1.5 s and 0.16/h at 2.0 s. A stricter relative rule (+0.5, 0.5×) drops to 0.08/h but reaches only
   13–21% of drowsy sequences.
 
+### Runtime check (2026-11-23, `python lab/eval/replay.py`)
+The runtime rules replayed on the same out-of-fold scores, frame by frame:
+- L1 arm A2: onsets identical to the reference `ncap.py l1()` in all 2,370 sessions; 0.49/h, 0.60 / 0.21.
+- L2 / L3: 63 sessions differ, all by the runtime holding the alert (fewer onsets, never extra); pooled rates
+  unchanged: L2 0.16/h, L3 0.00/h, L1 + L2 0.65/h, 0.71 / 0.43.
+- L1 arms: A1 0.89/h, A2 0.49/h, A3 0.41/h, A4 0.08/h (reach as in the RL table, `feedback-learning.md`).
+- Distraction, false onsets on awake data with head_aside frames excluded: UTA alert 0.76/h, NTHU-18 nonsleepy 0/h,
+  but **SUST (real cars) 19.2/h** and NTHU framed 12.9/h (0.16 h only). In real driving the head turns for mirrors
+  and junctions; the rule is not usable in a car as is. Open: higher yaw threshold, speed gating, or eye gaze.
+- End to end on a recorded own session (S04, `wakeguard.monitor.Monitor` on the video): calibration ends at 30 s,
+  EMA identical to `lab/eval/run_video.py` (max difference 5e-5 over 2,424 frames), L1 fires at 117.6 s,
+  8.6 ms per frame median on the dev Mac including the face model.
+
 ### Limits of these numbers
 - 12.3 awake hours resolve about 0.08/h (one event). The microsleep and sleep budgets (0.01 and 0.005/h) cannot be
   checked without more than 100 h of awake driving.
@@ -110,6 +133,8 @@ TPR = share of sequences reaching the layer: NTHU-18 sleepy/slowBlink sequences,
 - The UTA drowsy TPR (0.43 combined) is close to the 40% indicative value; NTHU-18 is above it.
 
 ## Open questions
+- Distraction false alerts in real cars (SUST 19/h): threshold / gating before it may sound in the product.
+- Whether distraction may be muted (implemented: no).
 - Team lead sign-off on the proposed rule.
 - Exact beep patterns for L1/L2/L3 on the existing buzzer (they must sound different).
 - Whether "Hữu ích" acknowledges L1 or only gives RL a reward.

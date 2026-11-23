@@ -39,3 +39,45 @@ GPIO_LED_RED = 17     # Đỏ
 GPIO_LED_GREEN = 27   # Xanh lá (Kết hợp với Đỏ ra Vàng)
 GPIO_LED_BLUE = 22    # Xanh dương
 GPIO_BUZZER = 23      # Còi báo
+
+# --- ALERT RULES (docs/design/scoring-water-tank.md "Proposed rule", 2026-11-23) ---
+FPS = 12                     # processing rate, the GRU's training rate
+CALIB_S = 30.0               # trip-start calibration (awake driving)
+CALIB_MIN_FACE = 0.5         # share of calibration frames with a face, else calibration restarts
+
+# Eye closure: both eyeBlink > baseline + DB and both EAR < ER x baseline EAR (relative to the driver)
+CLOSURE_BLINK_DELTA = 0.3
+CLOSURE_EAR_RATIO = 0.7
+# Used until calibration ends: median calibration baseline over 2,484 public-data sessions (2026-11-23)
+POP_BASE_BLINK = (0.147, 0.124)  # eyeBlinkLeft, eyeBlinkRight
+POP_BASE_EAR = (0.311, 0.303)    # earLeft, earRight
+
+# L1 drowsiness state: share of face frames in the window with EMA > delta; RL moves these within bounds
+L1_WINDOW_S = 120.0
+L1_DELTA = 2.0
+L1_SHARE = 0.3
+L1_MIN_FACE_SHARE = 0.5      # at least this much of the window must have a face
+L1_REFRACTORY_S = 300.0
+L1_DISPLAY_S = 300.0         # message stays until acknowledged or this long
+L1_BOUNDS = {"window_s": (60.0, 120.0), "delta": (2.0, 3.0), "share": (0.1, 0.5)}
+
+# L2 microsleep / L3 sleep: continuous closure; cannot be muted
+L2_CLOSED_S = 2.0
+L2_OPEN_CLEAR_S = 1.0        # eyes open this long ends the alert
+L3_CLOSED_S = 3.0
+L3_OPEN_CLEAR_S = 2.0
+L3_UNRESPONSIVE_S = 6.0
+
+# Distraction: head away from the calibration pose (measured 2026-11-23 on NTHU-18 head_aside, untuned on own data)
+DISTRACT_YAW_DEG = 25.0
+DISTRACT_PITCH_DOWN_DEG = 20.0
+DISTRACT_S = 3.0             # accumulated off-road time
+DISTRACT_GAP_S = 0.5         # on-road gaps shorter than this do not reset the count
+DISTRACT_CLEAR_S = 1.0       # back on road this long ends the alert
+
+# Health
+NO_FACE_S = 10.0             # Euro NCAP: tell the driver within 10 s when monitoring is not possible
+NO_FACE_BEEP_EVERY_S = 300.0
+CAMERA_STALL_S = 2.0         # no frame this long -> FAULT
+MIN_FPS = 8.0                # processed fps over HEALTH_FPS_WINDOW_S below this -> DEGRADED
+HEALTH_FPS_WINDOW_S = 5.0

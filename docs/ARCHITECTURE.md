@@ -15,14 +15,15 @@ last-reviewed: 2026-11-23
 
 ```
 wakeguard/
-  app.py               product entry point (week 1)
+  app.py               product entry point: camera loop at 12 fps, self-test, camera-stall FAULT
+  monitor.py           per-frame engine without I/O: Rules (all layers) and Monitor (calibration + GRU + Rules)
   config.py            constants and rule parameters, one place
-  state_machine.py     BOOT -> SELF_TEST -> CALIBRATING -> MONITORING -> DEGRADED -> FAULT (week 1)
+  state_machine.py     BOOT -> SELF_TEST -> CALIBRATING -> MONITORING -> DEGRADED -> FAULT
   vision/              capture.py, face_onnx.py, face_types.py, features.py (13 raw -> 15 inputs)
   model/gru_alarm.py   GRU v3 ensemble -> z, EMA
   rules/               pure functions of time in seconds, no I/O
-    water_tank.py      old tank, replaced in week 1 by:
     closure.py, drowsiness.py (L1, N arms), microsleep.py (L2/L3), distraction.py, health.py, arbiter.py
+    water_tank.py      old tank, used only by the MLP baseline and the webcam demo
   calibration/         Face ID-style gates, driver profiles (week 3)
   learning/bandit.py   Thompson sampling over L1 arms (week 3)
   io/                  feedback.py today; hal.py, gpio.py, mock.py, esp32.py, patterns.py (week 2)
@@ -44,7 +45,7 @@ announced, never silent. Alert rules: `docs/design/scoring-water-tank.md`. Model
 | Week | Work | Evidence of done |
 |---|---|---|
 | 0 (23-25/11) | Move to this layout, no logic change; MLP out of the runtime path; boundary test | `lab.eval.run_video` on S04 gives the same per-frame decisions; `tests/` pass |
-| 1 (26/11-2/12) | `rules/*`, arbiter, state machine, replay tool, unit tests; `wakeguard/app.py` on a webcam | replay gives the false alerts/h of `lab/eval/alert_eval/ncap.py` (0.65/h L1+L2) |
+| 1 (26/11-2/12) | `rules/*`, arbiter, state machine, replay tool, unit tests; `wakeguard/app.py` on a webcam | replay gives the false alerts/h of `lab/eval/alert_eval/ncap.py` (0.65/h L1+L2). Done 2026-11-23 except the live webcam run |
 | 2 (3-9/12) | `io/` (3 buzzer patterns, ESP32 heartbeat), systemd + watchdog, self-test; `web/` (SSE, driver profile, feedback buttons), `events/`; Pi timing and eye-closure-to-buzzer latency | timing table on the Pi; 240 fps video of the latency |
 | 3 (10-14/12) | Face ID-style calibration; RL simulation then bandit; in-car recordings with KSS | RL convergence hours; in-car data |
 | 4 (15-20/12) | Code freeze, report, benchmark table, demo rehearsal | |
