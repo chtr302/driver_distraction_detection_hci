@@ -34,6 +34,7 @@ class FrameOut:
     closed_s: float = 0.0
     z: float | None = None
     ema: float | None = None
+    distracted: bool = False                            # head away (logged; alerts only if DISTRACTION_ALERTS)
     l1_share: float = 0.0
     l1_threshold: float = 0.0
     onsets: list[str] = field(default_factory=list)   # rule events of this frame, e.g. "L1:A2", "L2", "no_face"
@@ -73,7 +74,8 @@ class Rules:
                     l1_onset |= arm == self.drowsy.active
             if self.distraction.step(t, raw13):
                 ev.append("distraction")
-            distracted = self.distraction.active
+            out.distracted = self.distraction.active
+            distracted = out.distracted and C.DISTRACTION_ALERTS
         out.l1_share, out.l1_threshold = self.drowsy.share, self.drowsy.threshold
 
         h = self.health.step(t, face)

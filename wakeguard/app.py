@@ -52,7 +52,7 @@ def status_line(o: FrameOut, fps: float, ms: float) -> str:
     c = o.command
     ema = "  -  " if o.ema is None else f"{o.ema:+.2f}"
     return (f"[{o.t:7.1f}s] {o.state:11s} {c.kind:11s} face {'Y' if o.face else 'n'}  ema {ema}  "
-            f"L1 {o.l1_share:4.0%}/{o.l1_threshold:.0%}  closed {o.closed_s:4.1f}s  {fps:4.1f} fps {ms:5.1f} ms"
+            f"L1 {o.l1_share:4.0%}/{o.l1_threshold:.0%}  closed {o.closed_s:4.1f}s  away {'Y' if o.distracted else 'n'}  {fps:4.1f} fps {ms:5.1f} ms"
             + (f"  | {c.message}" if c.message else "") + (f"  events {o.onsets}" if o.onsets else ""))
 
 

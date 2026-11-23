@@ -72,7 +72,7 @@ Three layers, each with its own job:
 | **L1 drowsiness** (state) | share of face frames in the last 120 s with EMA(z) > 2.0 is ≥ 30%; at least half the window has a face; then 5 min refractory | yellow LED + 3 short beeps once; message "Bạn đang buồn ngủ, hãy nghỉ" stays on screen until acknowledged or 5 min | beep only |
 | **L2 microsleep** | eyes closed continuously ≥ 2.0 s | red LED, 0.25 s on / 0.15 s off until the eyes are open again for 1 s | **no** |
 | **L3 sleep** | eyes closed continuously ≥ 3.0 s (≥ 6 s: same, plus message "không phản hồi") | red LED, continuous tone until the eyes are open again for 2 s | **no** |
-| **Distraction** (added 2026-11-23) | head turned > 25 deg (yaw) or down > 20 deg (pitch) from the calibration pose, 3 s accumulated (on-road gaps < 0.5 s ignored; face lost right after looking away counts) | yellow LED, repeating "distraction" pattern until back on the road 1 s | **no** (proposal: 3 s away at 60 km/h is 50 m blind) |
+| **Distraction** (added 2026-11-23; **experimental: logged, silent**, `DISTRACTION_ALERTS = False`) | head turned > 25 deg (yaw) or down > 20 deg (pitch) from the calibration pose, 3 s accumulated (on-road gaps < 0.5 s ignored; face lost right after looking away counts) | yellow LED, repeating "distraction" pattern until back on the road 1 s | **no** (proposal: 3 s away at 60 km/h is 50 m blind) |
 | **No face** | no face for > 10 s (also before calibration ends) | blue LED, screen message; one beep at onset, at most once every 5 min; state DEGRADED | n/a |
 | **Fault** | camera delivers no frame for 2 s | white LED, message "hệ thống KHÔNG giám sát được"; one beep per journey (Euro NCAP); state FAULT | n/a |
 
@@ -132,8 +132,18 @@ The runtime rules replayed on the same out-of-fold scores, frame by frame:
 - All sources are IR or daylight datasets; the Mac webcam and the Pi camera in the car are not measured.
 - The UTA drowsy TPR (0.43 combined) is close to the 40% indicative value; NTHU-18 is above it.
 
+## Distraction: decision of 2026-11-23
+Analysis of the 55 SUST onsets (1,033 not-drowsy clips, 2.87 h): 47 triggered by yaw, 1 by pitch, 15 involve the
+face lost after turning; max |yaw| median 44 deg; 4 people give 37 of 55. SUST has no "eyes on road" label, so
+19/h is an upper bound of the false rate, not the false rate.
+Decision (team lead): option E now, the rule runs and is logged (`FrameOut.distracted`, onset "distraction") but
+never drives the LED/buzzer; then option C (eye gaze from the `eyeLook*` blendshapes, which the processed CSVs
+already hold) evaluated offline. In-car recordings (week 3) must add an "eyes on road / off road" label.
+Rejected for now: higher thresholds only (35 deg / 25 deg reaches 1% of NTHU-18 head_aside runs), speed gating
+(no speed signal in the hardware).
+
 ## Open questions
-- Distraction false alerts in real cars (SUST 19/h): threshold / gating before it may sound in the product.
+- Distraction false alerts in real cars (SUST <= 19/h): option C, then in-car labels, before it may sound.
 - Whether distraction may be muted (implemented: no).
 - Team lead sign-off on the proposed rule.
 - Exact beep patterns for L1/L2/L3 on the existing buzzer (they must sound different).

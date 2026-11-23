@@ -74,6 +74,10 @@ DISTRACT_PITCH_DOWN_DEG = 20.0
 DISTRACT_S = 3.0             # accumulated off-road time
 DISTRACT_GAP_S = 0.5         # on-road gaps shorter than this do not reset the count
 DISTRACT_CLEAR_S = 1.0       # back on road this long ends the alert
+# Experimental (2026-11-23): distraction is computed and logged but never drives the LED/buzzer. Why: up to 19
+# onsets/h on real-car awake clips (SUST) with no distraction labels to tell true from false; a noisy alert would
+# make drivers switch the whole system off, L2/L3 included. Turn on only after labelled in-car data.
+DISTRACTION_ALERTS = False
 
 # Health
 NO_FACE_S = 10.0             # Euro NCAP: tell the driver within 10 s when monitoring is not possible

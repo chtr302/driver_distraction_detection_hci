@@ -220,3 +220,26 @@ def test_rules_no_face_degrades_after_calibration():
     assert out.state == "DEGRADED" and out.command.kind == "no_face"
     out = r.step(t_of(FPS * 12), frame(), 0.0)
     assert out.state == "MONITORING"
+
+
+def test_distraction_is_logged_but_silent_while_experimental(monkeypatch):
+    monkeypatch.setattr(C, "DISTRACTION_ALERTS", False)
+    r = Rules()
+    r.sm.go(0, State.SELF_TEST)
+    r.sm.self_test_done(0, True)
+    r.sm.calibration_done(0)
+    r.set_baseline(BASE)
+    outs = [r.step(t_of(i), frame(yaw=40.0), 0.0) for i in range(FPS * 4)]
+    assert any("distraction" in o.onsets for o in outs) and outs[-1].distracted
+    assert all(o.command.kind == "ok" for o in outs)
+
+
+def test_distraction_alerts_when_enabled(monkeypatch):
+    monkeypatch.setattr(C, "DISTRACTION_ALERTS", True)
+    r = Rules()
+    r.sm.go(0, State.SELF_TEST)
+    r.sm.self_test_done(0, True)
+    r.sm.calibration_done(0)
+    r.set_baseline(BASE)
+    outs = [r.step(t_of(i), frame(yaw=40.0), 0.0) for i in range(FPS * 4)]
+    assert outs[-1].command.kind == "distracted" and not outs[-1].command.mutable
