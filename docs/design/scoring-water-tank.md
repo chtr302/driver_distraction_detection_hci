@@ -5,11 +5,11 @@ last-reviewed: 2026-11-23
 # Scoring and alert levels
 
 ## Current implementation (until the change below is coded)
-Constants live in `src/core/config.py` (MAX_SCORE 150, LV1 50, LV2 100, +5 model, +3 pose, -2 decay).
-Logic in `src/core/alert_logic.py`: one water tank, counted per frame, drives both yellow (50) and red (100).
+Constants live in `wakeguard/config.py` (MAX_SCORE 150, LV1 50, LV2 100, +5 model, +3 pose, -2 decay).
+Logic in `wakeguard/rules/water_tank.py`: one water tank, counted per frame, drives both yellow (50) and red (100).
 
 ## Alert outputs (decided 2026-11-06)
-| Level | Score | LED | Buzzer (`src/muscle/feedback.py`) | Mute |
+| Level | Score | LED | Buzzer (`wakeguard/io/feedback.py`) | Mute |
 |---|---|---|---|---|
 | 0 safe | < 50 | green | silent | n/a |
 | 1 warning | 50–99 | yellow | one 0.15 s beep every 2 s | silences the buzzer |
@@ -20,8 +20,8 @@ critical level cannot be muted (safety thresholds are never disabled).
 
 ## Why the tank has to change (measured 2026-11-23)
 Out-of-fold scores of the final model (arm C, 3-seed ensemble, alpha 0.12, delta 2.0), 1184 awake sessions,
-12.3 awake hours (NTHU framed, NTHU-18 nonsleepy, SUST notdrowsy, UTA alert). Scripts: `tools/alert_eval/`
-(run from the repo root with `python3 tools/alert_eval/<name>.py`; dev machine only, no training).
+12.3 awake hours (NTHU framed, NTHU-18 nonsleepy, SUST notdrowsy, UTA alert). Scripts: `lab/eval/alert_eval/`
+(run from the repo root with `python3 lab/eval/alert_eval/<name>.py`; dev machine only, no training).
 - Today: **5.67 false yellows/h and 4.95 false reds/h** (`spam.py`, `adapt.py`). Red cannot be muted.
 - The tank counts frames: 0→50 takes 0.83 s and 50→100 another 0.83 s, so yellow and red are almost the same
   event.

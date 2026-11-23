@@ -13,7 +13,7 @@ Values marked **TBD (bench)** are decided by the Pi benchmark (step 0) before th
 ## 1. Scope
 - Target: **drowsiness only**. Distraction (looking away, phone) and head turns are out of scope.
 - Collected **on the Raspberry Pi 4 with the OV5647 + IR lamps**, the same hardware as runtime.
-- The file stores **raw face-pipeline output only** (MediaPipe's models, run by `src/core/face_onnx.py`, the
+- The file stores **raw face-pipeline output only** (MediaPipe's models, run by `wakeguard/vision/face_onnx.py`, the
   same code the runtime uses). Feature engineering, normalization, windowing and train/test splits belong to
   the model work and are out of scope here.
 
@@ -23,7 +23,7 @@ and stores only normalized points. It cannot support a GRU window or leave-one-p
 It is kept as legacy and is not compatible with this spec.
 
 ## 3. Capture contract
-Implemented once in a shared module (`src/core/capture.py`). The tool uses it now; `main.py` will
+Implemented once in a shared module (`wakeguard/vision/capture.py`). The tool uses it now; the product app (`wakeguard/app.py`) will
 migrate to it later (option B). No capture code is duplicated inside the tool.
 
 | Item | Value |
@@ -36,7 +36,7 @@ migrate to it later (option B). No capture code is duplicated inside the tool.
 | Resolution | 640 x 480 |
 | Horizontal flip | **No** (mirroring is for preview display only) |
 | Color mode fed to the face pipeline | **`gray3`** (gray replicated to 3 channels), chosen 2026-10-31 so day and night IR images look alike; recheck under night IR. Compared with `rgb` and `gray3_clahe`. 1-channel `GRAY8` is rejected by Face Landmarker (verified). Webcam A/B, 1 subject, 1943 frames, ONNX pipeline (2026-10-31): open/closed d' EAR 3.40 / 3.35 / 3.30, face found 100 / 100 / 98.9-100%, eye jitter 0.20 / 0.15 / 0.16 px, so gray does not hurt on a normal camera and CLAHE adds nothing. eyeBlink open baseline shifts (0.19 vs 0.22), so modes must not be mixed. NoIR clip on the Pi camera, indoor cafe light, 1 subject, 2330 frames (2026-10-31): d' EAR 8.04 / 8.32 / 7.93, d' jawOpen 3.48 / 3.89 / 3.78, face found 100% in all modes and phases, eye jitter 0.53 / 0.58 / 0.55 px. Night IR not measured yet |
-| Face pipeline | `src/core/face_onnx.py` on **onnxruntime** (no `mediapipe` import). Models: the three networks of `face_landmarker.task` (BlazeFace 128, FaceMesh-V2 256 → 478 points, blendshapes 146→52) converted to ONNX by `tools/convert_face_models.py`; each matches its TFLite original to ≤ 3e-4. Chosen 2026-10-29 so the training data comes from the exact runtime pipeline |
+| Face pipeline | `wakeguard/vision/face_onnx.py` on **onnxruntime** (no `mediapipe` import). Models: the three networks of `face_landmarker.task` (BlazeFace 128, FaceMesh-V2 256 → 478 points, blendshapes 146→52) converted to ONNX by `lab/datasets/convert_face_models.py`; each matches its TFLite original to ≤ 3e-4. Chosen 2026-10-29 so the training data comes from the exact runtime pipeline |
 | Tracking | One face. ROI from the previous frame's landmarks (MediaPipe's recipe: box ×1.5, square, eye line 33→263 level); BlazeFace only when there is no face or presence < 0.5 (then re-detected on the same frame). **No landmark smoothing** (MediaPipe VIDEO mode applies a One-Euro filter) |
 | Head pose | MediaPipe's geometry pipeline re-implemented (63° vertical-FOV camera, weighted Procrustes on the canonical face, cm) |
 | Parity with MediaPipe 0.10.18 (Pi, 2026-10-29) | Fresh detection on the same image: landmarks 0.00% IOD, blendshapes max 0.001, pose 0.0°. 90-frame synthetic motion (tracking): landmarks median 0.64% IOD (p95 1.21%), blendshapes mean 0.004 (max 0.10), pose median 0.41° (max 1.5°). The tracking gap is attributed to MediaPipe's smoothing and ROI details (not isolated). MediaPipe stays available as `--face-backend mediapipe` for comparison only |

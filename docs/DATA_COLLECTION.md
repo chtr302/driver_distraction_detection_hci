@@ -7,14 +7,14 @@ To create a robust dataset that covers various lighting conditions, head angles,
 
 ## Setup
 1.  Ensure you have installed the project dependencies using `uv sync`.
-2.  Ensure the `src/models/face_landmarker.task` file exists.
+2.  Ensure the `models/mediapipe/face_landmarker.task` file exists.
 3.  Find a comfortable seating position.
 
 ## Running the Collector
 Execute the script from the project root:
 
 ```bash
-python src/training/collector.py
+python lab/baselines/mlp/collector.py
 ```
 
 ## Collection Stages

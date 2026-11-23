@@ -43,7 +43,7 @@ The data collector requires the MediaPipe Face Landmarker model.
 mkdir -p src/models
 
 # Download the model
-curl -L -o src/models/face_landmarker.task https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task
+curl -L -o models/mediapipe/face_landmarker.task https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task
 ```
 
 ## Usage
@@ -51,18 +51,18 @@ curl -L -o src/models/face_landmarker.task https://storage.googleapis.com/mediap
 ### Data Collection
 To contribute to the project's dataset, run the data collector wizard:
 ```bash
-python src/training/collector.py
+python lab/baselines/mlp/collector.py
 ```
 Follow the on-screen instructions. Refer to `docs/DATA_COLLECTION.md` for a detailed guide on each stage.
 
 ### Model Training (Coming Soon)
 ```bash
-python src/training/trainer.py
+python lab/training/trainer.py
 ```
 
 ### Running the Main Application (Coming Soon)
 ```bash
-python src/main.py
+python -m lab.baselines.mlp.app   # old MLP app; the product app is wakeguard/app.py (in progress)
 ```
 
 ## Deployment (Docker -> Raspberry Pi)

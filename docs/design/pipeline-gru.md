@@ -8,9 +8,9 @@ last-reviewed: 2026-11-23
 Selected landmarks, normalization, feature vector, window length/FPS, model, ONNX export.
 
 ## Current implementation (MLP)
-- 20 landmarks (see `src/core/config.py`), centroid-normalized, 60-dim vector, `src/models/wakeguard_mlp.onnx`.
-- Out of date as a description of the model: `main.py` still runs this MLP, but the model is now GRU v3
-  ("Final model" below, `src/models/eye_gru_v3`); wiring it into `main.py` is pending.
+- 20 landmarks (see `wakeguard/config.py`), centroid-normalized, 60-dim vector, `models/mlp/wakeguard_mlp.onnx`.
+- Out of date as a description of the model: the old app (`lab/baselines/mlp/app.py`) still runs this MLP, but the model is now GRU v3
+  ("Final model" below, `models/eye_gru_v3`); the product app `wakeguard/app.py` is being built on it.
 
 ## Thesis target
 
@@ -48,31 +48,31 @@ Rule baseline first, GRU second, same loader and same leave-one-person-out evalu
    experiment. Why: 13 people only; on UTA fold 1 the signal sat in blink rate, PERCLOS and closure duration,
    all rule-computable; on NTHU only 16% of drowsy frames have closed eyes, the part a rule may miss.
 
-### B0 result (2026-11-19, `python -m tools.eval_b0`, report `data/processed/reports/b0.json`)
+### B0 result (2026-11-19, `python -m lab.eval.eval_b0`, report `data/processed/reports/b0.json`)
 - Pooled frame AUC 0.72 over 13 people; NTHU 0.77 (4 people), own 0.59 (9 people), threshold at 5% awake FPR.
 - Own sessions are the weak part, and the cause is the labels, not the rule: in the scored part of `eyes_closed`
   steps the median `eyeBlink` rise is about 0 for S06, S08, S10, S12, S13 (a 2.5 s step minus the 1.5 s + 0.75 s
   skips leaves 0.25 s, and the action lags 1-3 s). Own frame labels need realigning before they can rank models.
 
-### Input check (2026-11-19, `python -m tools.eval_inputs`, report `data/processed/reports/inputs.json`)
+### Input check (2026-11-19, `python -m lab.eval.eval_inputs`, report `data/processed/reports/inputs.json`)
 - Eyelid angle (ELA, arXiv 2511.19519) and eyeBlink velocity were tried as extra inputs. Neither helped: NTHU
   leave-one-person-out with a logistic stand-in model gave pooled AUC 0.725 (15 inputs), 0.726 (+ELA),
   0.724 (+velocity), 0.725 (+both). ELA was not less pitch-sensitive than EAR on awake frames (|r| 0.26 vs 0.25 own,
   0.28 vs 0.25 NTHU); our ELA skips the paper's extra z rescale. Per-frame separability on NTHU: EAR 0.72,
   ELA 0.69, eyeBlink 0.68. Decision: keep the 15 inputs.
 
-### Training setup (decided 2026-11-20, `python -m tools.train_gru`)
-- Data on Kaggle (private dataset `chtrn302/wakeguard-eye-inputs`, packed by `tools/pack_kaggle.py`): NTHU (4
+### Training setup (decided 2026-11-20, `python -m lab.training.train_gru`)
+- Data on Kaggle (private dataset `chtrn302/wakeguard-eye-inputs`, packed by `lab/training/pack_kaggle.py`): NTHU (4
   people) + UTA folds 1-4 (48 people, 143 videos; the Kaggle mirror has no fold 5 and one fold-3 video is missing).
   Own sessions are not uploaded until the subjects' consent covers it.
-- Two heads on one GRU (`src/training/gru_model.py`): episode head trained on NTHU frame labels (10 s crops),
+- Two heads on one GRU (`lab/training/gru_model.py`): episode head trained on NTHU frame labels (10 s crops),
   fatigue head trained on UTA video labels as the mean logit over 60 s crops (UTA labels never become frame
   targets). UTA `low_vigilant` is not trained on.
 - Folds: outer fold k tests NTHU person k + UTA official fold k; an inner 3-fold split of the training people picks
   epochs, temperatures and the episode threshold (5% FPR on out-of-sample inner predictions). 4 x (3 + 1) trainings.
 - UTA baseline per video (first 30 s): videos were recorded separately with the phone placed anew.
 - UTA frame size: the extractor did not record it and videos mix portrait and landscape, even within one person
-  (UTA04 alert 848x480, drowsy 480x848), which breaks EAR. `tools/uta_aspect.py` writes it into each meta: from
+  (UTA04 alert 848x480, drowsy 480x848), which breaks EAR. `lab/datasets/uta_aspect.py` writes it into each meta: from
   the video for fold 1, otherwise estimated from rigid 3D landmark ratios (50/50 correct on videos of known size;
   ~10 estimates fall between two candidates, EAR scale error up to ~9% there).
 
@@ -87,7 +87,7 @@ Rule baseline first, GRU second, same loader and same leave-one-person-out evalu
 - Next: a per-driver score offset from the calibration period (evaluated on the saved checkpoints), then the
   water tank on top before reading false alerts/h.
 
-### Second run + bench (2026-11-20, kernel v2, `tools/bench_gru.py`)
+### Second run + bench (2026-11-20, kernel v2, `lab/eval/bench_gru.py`)
 - v1 overfit: training loss fell to ~0.05 while validation was flat or falling after epoch ~5 (each "epoch" =
   100 steps ≈ 38 passes over the 3 training NTHU people). v2: 12 epochs, dropout 0.3, weight decay 0.05;
   GRU 48 (12,418 params) and GRU 24 (4,738).
@@ -99,8 +99,8 @@ Rule baseline first, GRU second, same loader and same leave-one-person-out evalu
 - Only 24 NTHU events and ~5-10 awake minutes per person: one false alert moves a person's rate by 6-12/h, so
   these differences are indicative, not significant. Most false alerts come from NTHU005 (all methods).
 
-### Pure GRU vs 3 layers (2026-11-20, `tools/compare_arch.py`, `runs/gru_v2/compare_h48.json`)
-GRU 48 v2 + per-driver offset, water tank as in `src/core/config.py`; events pooled over the 4 NTHU people
+### Pure GRU vs 3 layers (2026-11-20, `lab/eval/compare_arch.py`, `runs/gru_v2/compare_h48.json`)
+GRU 48 v2 + per-driver offset, water tank as in `wakeguard/config.py`; events pooled over the 4 NTHU people
 (24 events, only 11.1 awake minutes in total: 1 false alert = 5.4/h); UTA alert videos 7.9 h.
 
 | Arm | NTHU recall | detect | NTHU FA/h any / red | UTA alert FA/h any / red | UTA drowsy videos alerted |
@@ -116,7 +116,7 @@ GRU 48 v2 + per-driver offset, water tank as in `src/core/config.py`; events poo
   not usable as an alarm at window AUC 0.71. Keep it as context (display, adaptation), not as an alert.
 - The last arm was added after seeing the first comparison, and the rule threshold 0.3 was not tuned on inner
   folds: it is a proposal to confirm on new data, not a tested result.
-- ONNX step export (`tools/export_gru_onnx.py`, `tools/check_gru_onnx.py`): 53 KB, ONNX Runtime matches PyTorch
+- ONNX step export (`lab/training/export_gru_onnx.py`, `lab/training/check_gru_onnx.py`): 53 KB, ONNX Runtime matches PyTorch
   within 3.8e-6, 0.016 ms per frame on the dev Mac (1 thread); not yet measured on the Pi.
 
 ### New data (2026-11-20, not yet used for training)
@@ -126,7 +126,7 @@ GRU 48 v2 + per-driver offset, water tank as in `src/core/config.py`; events poo
 - `data/NTHU`: NTHU-DDD training set, 18 people, 723,248 square face crops (~223-340 px, size varies frame to frame),
   5 scenarios incl. night IR (005 has no `nightglasses`). The filename suffix is the **head** label (0 normal,
   1 nodding, 2 looking aside; checked frame by frame against the mirror's drowsy labels on 001/002/005/006);
-  **no drowsiness label** for the 14 new people. Extracted with `python -m tools.extract_public nthu18 data/NTHU
+  **no drowsiness label** for the 14 new people. Extracted with `python -m lab.datasets.extract_public nthu18 data/NTHU
   data/processed/nthu18`: 356 sessions, 359,156 frames at 12 fps; face found median 0.98-1.0 per scenario, low
   only in some `nonsleepyCombination` (looking aside; worst 0.10, NTHU032 nightglasses).
 - Crops vs the mirror's full frames on the same frames (001/002/005): eyeBlink r 0.92-0.99, jawOpen 0.91-1.0,
@@ -135,11 +135,11 @@ GRU 48 v2 + per-driver offset, water tank as in `src/core/config.py`; events poo
 - Weak labels if no label files turn up: in the 4 labelled people, drowsy share is 88.5% of `sleepyCombination`,
   71.6% of `slowBlinkWithNodding`, 0.5% of `nonsleepyCombination` frames.
 - `data/SUST`: SUST-DDD, 2,074 clips of 10 s (975 drowsy / 1,099 not), 19 drivers in real cars, 720x1280 portrait,
-  label per clip by a 3-person vote; no person id in the files. Extracted with `python -m tools.extract_public sust
+  label per clip by a 3-person vote; no person id in the files. Extracted with `python -m lab.datasets.extract_public sust
   data/SUST data/processed/sust` (scaled to 360x640): 2,074 sessions x 120 frames; face found median 1.0, below
   0.8 in 7 drowsy and 49 not-drowsy clips, never 0. Source fps 30 (1,054), 25 (420), 29.97 (240), 29.5 / 29.83 /
   29.92 (60 each): fps groups of exactly 60 clips hint at one phone = one driver.
-- SUST person ids (`tools/sust_people.py`, 2026-11-21, **confirmed by the team lead on the face sheets and applied 2026-11-21**): fps runs alone do not
+- SUST person ids (`lab/datasets/sust_people.py`, 2026-11-21, **confirmed by the team lead on the face sheets and applied 2026-11-21**): fps runs alone do not
   give people (a person edge can sit 1 clip off an fps edge; one 30 fps run holds 3 people), and scene/face-geometry
   cuts over-split (light changes while driving). Grouping was read off per-clip face sheets: people appear in the
   same order in `d_*` and `n_*`. Result: 19 people (3 women, 16 men, as the README states), all 2,074 clips assigned
@@ -158,10 +158,10 @@ GRU 48 v2 + per-driver offset, water tank as in `src/core/config.py`; events poo
   not-drowsy clips is +0.1 / +1.5 / +1.1 deg; drowsy clips: pitch -2.4 deg, eyeBlink +0.05 over baseline. Left as is:
   SUST06's drowsy clips at 29.83 fps have no awake clip at that fps (person baseline, about -10 deg yaw offset);
   SUST16 uses the population baseline (test only); SUST17 has 3 not-drowsy clips left after calibration.
-- `tools/pack_kaggle.py --sources nthu18 sust`: nthu18 167 MB, sust 142 MB in `data/kaggle_pack` (uploaded as v6, re-bundled as v7, see the Kaggle queue note below).
+- `lab/training/pack_kaggle.py --sources nthu18 sust`: nthu18 167 MB, sust 142 MB in `data/kaggle_pack` (uploaded as v6, re-bundled as v7, see the Kaggle queue note below).
   Packed vs local loaders: same 2,341 sessions, max |x| difference 4e-4 (float32), targets/weak/calib identical.
 
-### GRU v2 on the new data, no retraining (2026-11-21, `python -m tools.eval_new_data runs/gru_v2/gru_h48`,
+### GRU v2 on the new data, no retraining (2026-11-21, `python -m lab.eval.eval_new_data runs/gru_v2/gru_h48`,
 report `runs/gru_v2/new_data.json`)
 Each of the 4 fold models is tested on the 14 NTHU people and 19 SUST people that none of them has seen, plus its own
 held-out mirror person on the crops. Decision = bench `gru_offset` + tank.
@@ -182,7 +182,7 @@ held-out mirror person on the crops. Decision = bench `gru_offset` + tank.
   SUST10 (0.41-0.49) and SUST12 (0.26-0.46) are below 0.5 in every fold. The tank almost never reaches warning
   inside a 10 s clip, since each clip starts from h = 0 and an empty tank.
 
-### GRU v3 training plan (agreed 2026-11-21, `python -m tools.train_v3`)
+### GRU v3 training plan (agreed 2026-11-21, `python -m lab.training.train_v3`)
 - What each source teaches:
   - NTHU framed people (001/002/005/006 daytime): frame labels, as in v2.
   - NTHU-18 weak sequences, per frame: `nonsleepyCombination` frames are awake; `head_aside` frames are awake
@@ -211,14 +211,14 @@ held-out mirror person on the crops. Decision = bench `gru_offset` + tank.
   - Inner 3 folds pick the epoch (mean of the NTHU frame AUC, NTHU-18 sequence AUC, SUST clip AUC and UTA window
     AUC), the temperature, and the offset threshold.
   - The threshold is set at 5% false positives on pooled inner awake frames (target 0, plus not-drowsy SUST clips).
-- Code ships inside the kernel (`tools/build_kernel.py`, base64 tar.gz in run.py). The dataset holds data only, so a
+- Code ships inside the kernel (`lab/training/build_kernel.py`, base64 tar.gz in run.py). The dataset holds data only, so a
   code change does not need a new dataset version.
 - Smoke test 2026-11-21 (`--quick`, 1 fold, 10 steps): all five arms run end to end, both locally and through
   run.py on `data/kaggle_pack`. B0 gives the same numbers from the local and the packed data.
 - Kaggle queue (2026-11-21): the first v3 kernel stayed QUEUED for over 45 min with dataset v6 (5,216 loose files);
   probe kernels with no dataset (CPU, and GPU, which got a T4) started within a minute, and a GPU probe that mounted v6
   also stayed QUEUED. First guess was the file count, so dataset v7 holds one plain tar per source
-  (`tools/bundle_kaggle.py`; named `*.pack` so Kaggle does not unpack them) and run.py unpacks them to
+  (`lab/training/bundle_kaggle.py`; named `*.pack` so Kaggle does not unpack them) and run.py unpacks them to
   `/kaggle/temp/data` (6.2 s on Kaggle, 2,484 sessions). The v7 kernel still sat QUEUED, so the file count was not
   the cause. What the runs show: every kernel that named `machine_shape: NvidiaTeslaT4` stayed QUEUED; a GPU kernel
   with no machine_shape got a T4 within a minute with v7 mounted, and so did a CPU kernel. The queued versions also
@@ -285,7 +285,7 @@ min, D 11-12 min.
   the main problem, more than the ranking. It can be studied offline on the saved `fold*_pred.npz`, with no
   retraining.
 
-### Operating point (2026-11-22, `python -m tools.tune_operating_point runs/v3`, `runs/v3/operating_point.json`)
+### Operating point (2026-11-22, `python -m lab.eval.tune_operating_point runs/v3`, `runs/v3/operating_point.json`)
 - Rule searched on out-of-fold scores, per model:
   - z = episode logit - driver offset - the fold's threshold;
   - optional mean over the 3 seeds;
@@ -334,13 +334,13 @@ LOFO results (sensitivity / false warnings per h):
   - D gives up the fatigue head (UTA AUC) and gains nothing.
 - Why the ensemble: +0.06 sensitivity at the same false-warning budget, for 3 GRU calls per frame (0.045 ms on the
   dev Mac; Pi 4 not measured yet).
-- Training: `python -m tools.train_v3 --arm C --final --seed S` on every person except SUST16, which is test only.
+- Training: `python -m lab.training.train_v3 --arm C --final --seed S` on every person except SUST16, which is test only.
   The inner 3 folds still pick the epoch (8 for all three seeds) and the threshold (2.60 / 3.06 / 2.82). Kaggle
   kernels `wakeguard-final-c1/c2`, 3 min per seed on the T4. Checkpoints are in `runs/v3/final/C_s{0,1,2}/final.pt`.
-- Export: `python -m tools.export_final runs/v3/final/C_s*/final.pt --out src/models/eye_gru_v3 --alpha 0.12 --delta 2.0`
+- Export: `python -m lab.training.export_final runs/v3/final/C_s*/final.pt --out models/eye_gru_v3 --alpha 0.12 --delta 2.0`
   writes 3 ONNX step models (53 kB each) and `rule.json`. ONNX matches PyTorch to 3.6e-6.
-- Runtime: `src/core/gru_alarm.GruAlarm` (onnxruntime + numpy). Its per-frame decision feeds the existing
-  `AlertManager.update(is_distracted=...)`. `main.py` still runs the MLP; wiring is the next step.
+- Runtime: `wakeguard/model/gru_alarm.GruAlarm` (onnxruntime + numpy). Its per-frame decision feeds the existing
+  `AlertManager.update(is_distracted=...)`. The old MLP app moved to `lab/baselines/mlp/` (baseline B1); the product app is `wakeguard/app.py`.
 - Calibration must be awake driving. The offset is the median logit over the first 30 s with a face; a calibration
   taken while drowsy hides the drowsiness. Checked end to end on NTHU-18, where the people were seen in training, so
   this is a pipeline check, not a score:
@@ -352,11 +352,11 @@ LOFO results (sensitivity / false warnings per h):
   - whether 6 false warnings/h is acceptable for the product (the team decides; 2/h costs 0.2 sensitivity).
 - Full training runs on Kaggle only, never on the dev laptop.
 
-### Benchmark against other models (2026-11-23, `python -m tools.run_video`)
+### Benchmark against other models (2026-11-23, `python -m lab.eval.run_video`)
 Purpose: the report compares GRU v3 with other models doing the same job, on the same videos.
 ```bash
 pip install onnxruntime opencv-python-headless "numpy<2"
-python -m tools.run_video path/to/*.mp4 --out runs/bench_gru_v3     # --color rgb for colour video
+python -m lab.eval.run_video path/to/*.mp4 --out runs/bench_gru_v3     # --color rgb for colour video
 ```
 - Output: one CSV per video, one row per processed frame (12 fps): `t_s, face, z, ema, drowsy, ms_face, ms_model`,
   plus `summary.json` (face ratio, drowsy ratio, median / p95 ms per frame).
