@@ -138,10 +138,7 @@ def vision_thread_func(args):
             with state_lock:
                 muted = system_state['muted']
             
-            if muted and level == 2:
-                feedback.trigger(1)
-            else:
-                feedback.trigger(level)
+            feedback.trigger(level, muted=muted)  # mute silences warnings only; critical always sounds
 
             # --- UI DRAWING (ALWAYS) ---
             ui_color = (0, 255, 0) if level == 0 else ((0, 255, 255) if level == 1 else (0, 0, 255))

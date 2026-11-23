@@ -7,6 +7,8 @@ wheels/
 *.egg-info
 .DS_Store
 .vscode
+.claude
+CLAUDE.md
 
 # Virtual environments
 .venv
@@ -17,5 +19,10 @@ uv.lock
 # Other
 data
 .python-version
-GEMINI.md
 docs/template_design_report.md
+
+# Training outputs (checkpoints, predictions, face sheets of dataset drivers)
+runs/
+
+# Kaggle kernel metadata holds the Kaggle username
+kernel-metadata.json

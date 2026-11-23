@@ -1,0 +1,618 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Driver Distraction Detection · Thu dữ liệu</title>
+<style>
+  :root {
+    --bg: #faf9f5; --surface: #ffffff; --surface-2: #f0eee6; --border: #e8e6dc;
+    --text: #141413; --muted: #6b6a65; --accent: #d97757; --accent-strong: #c6613f;
+    --ok: #4f7a4f; --warn: #b5833a; --bad: #b5463a; --radius: 12px;
+    --serif: Georgia, "Times New Roman", serif;
+    --sans: -apple-system, BlinkMacSystemFont, system-ui, "Segoe UI", Roboto, sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #1f1e1d; --surface: #2b2a28; --surface-2: #353431; --border: #3d3c39;
+      --text: #f5f4ee; --muted: #a6a49b; --accent: #d97757; --accent-strong: #e08a6c;
+      --ok: #7fae7f; --warn: #d9a75a; --bad: #e07a6e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.5 var(--sans); }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 12px;
+           padding: 14px 20px; border-bottom: 1px solid var(--border); }
+  header h1 { margin: 0; font: 600 20px var(--serif); letter-spacing: -0.01em; }
+  header h1 span { color: var(--accent); }
+  header h1 small { font: 400 15px var(--sans); color: var(--muted); }
+  .pills { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+  .pill { font-size: 12px; padding: 3px 10px; border-radius: 999px; background: var(--surface-2); color: var(--muted); }
+  .pill.on { color: var(--ok); } .pill.off { color: var(--bad); } .pill.warn { color: var(--warn); }
+  .off-btn { font: 600 12px var(--sans); padding: 3px 10px; border-radius: 999px; border: 1px solid var(--border);
+             background: transparent; color: var(--bad); cursor: pointer; }
+  .off-btn:disabled { opacity: .45; cursor: not-allowed; }
+  .banner { padding: 10px 20px; font-weight: 600; border-bottom: 1px solid var(--border); }
+  .banner.bad { background: var(--bad); color: #fff; }
+  .banner.warn { background: var(--surface-2); color: var(--warn); }
+  dialog.confirm { max-width: 420px; border: 1px solid var(--border); border-radius: var(--radius);
+                   background: var(--surface); color: var(--text); padding: 22px; }
+  dialog.confirm::backdrop { background: rgba(20, 20, 19, .45); }
+  dialog.confirm h2 { margin: 0 0 8px; font: 600 20px var(--serif); }
+  .off-screen { position: fixed; inset: 0; z-index: 10; display: grid; place-content: center; gap: 8px; padding: 24px;
+                text-align: center; background: var(--bg); }
+  .off-screen h2 { margin: 0; font: 600 26px var(--serif); }
+  a.btn { text-decoration: none; display: inline-block; }
+  .dl { margin: 10px 0; }
+  details#past { margin-top: 14px; } details#past summary { cursor: pointer; color: var(--muted); }
+  .past-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between;
+              padding: 8px 0; border-top: 1px solid var(--border); font-size: 14px; }
+  .voice-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .voice-note { color: var(--muted); font-size: 13px; }
+  main { max-width: 1100px; margin: 0 auto; padding: 20px 16px 48px; display: grid; gap: 20px;
+         grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); align-items: start; }
+  @media (max-width: 820px) { main { grid-template-columns: 1fr; } }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 20px; }
+  .card h2 { margin: 0 0 4px; font: 600 22px var(--serif); }
+  .card .sub { color: var(--muted); margin: 0 0 16px; font-size: 14px; }
+  .preview img { width: 100%; height: auto; display: block; border-radius: 8px; background: #000; aspect-ratio: 4 / 3; }
+  .meters { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 14px; }
+  .meter label { font-size: 12px; color: var(--muted); display: flex; justify-content: space-between; }
+  .bar { height: 8px; background: var(--surface-2); border-radius: 999px; overflow: hidden; margin-top: 4px; }
+  .bar > i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .2s; }
+  form { display: grid; gap: 14px; }
+  .row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  @media (max-width: 480px) { .row { grid-template-columns: 1fr; } }
+  .field label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 4px; }
+  input[type=text], input[type=number], select, textarea {
+    width: 100%; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px;
+    background: var(--bg); color: var(--text); font: inherit; }
+  input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+  .hint { font-size: 12px; color: var(--muted); margin-top: 4px; }
+  .seg { display: flex; background: var(--surface-2); border-radius: 8px; padding: 3px; }
+  .seg button { flex: 1; border: 0; background: transparent; padding: 8px; border-radius: 6px; color: var(--muted); font: inherit; cursor: pointer; }
+  .seg button.active { background: var(--surface); color: var(--text); box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+  .check { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; }
+  .check input { margin-top: 3px; accent-color: var(--accent); }
+  .btn { border: 0; border-radius: 8px; padding: 11px 16px; font: 600 15px var(--sans); cursor: pointer;
+         background: var(--accent); color: #fff; }
+  .btn:hover { background: var(--accent-strong); }
+  .btn.ghost { background: transparent; color: var(--text); border: 1px solid var(--border); }
+  .btn.ghost:hover { background: var(--surface-2); }
+  .btn.danger { background: transparent; color: var(--bad); border: 1px solid var(--border); }
+  .btn:disabled { opacity: .45; cursor: not-allowed; }
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; }
+  .error { color: var(--bad); font-size: 14px; min-height: 1em; }
+  .instruction { font: 500 28px/1.3 var(--serif); margin: 6px 0 14px; }
+  .big { font: 600 56px var(--serif); font-variant-numeric: tabular-nums; color: var(--accent); line-height: 1; }
+  .stage-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+  .chip { display: inline-block; padding: 3px 10px; border-radius: 999px; background: var(--surface-2); font-size: 13px; }
+  .chip.op { background: var(--accent); color: #fff; }
+  .progress { height: 6px; background: var(--surface-2); border-radius: 999px; overflow: hidden; margin: 14px 0; }
+  .progress > i { display: block; height: 100%; background: var(--accent); width: 0; }
+  ol.stages { list-style: none; padding: 0; margin: 12px 0 0; display: grid; gap: 6px; }
+  ol.stages li { display: flex; justify-content: space-between; padding: 8px 12px; border-radius: 8px; font-size: 14px; color: var(--muted); }
+  ol.stages li.cur { background: var(--surface-2); color: var(--text); font-weight: 600; }
+  ol.stages li.done { color: var(--ok); }
+  .labels { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; margin-top: 14px; }
+  .labels button { padding: 10px 8px; border: 1px solid var(--border); background: var(--bg); color: var(--text);
+                   border-radius: 8px; font: inherit; cursor: pointer; text-align: left; }
+  .labels button.active { border-color: var(--accent); background: var(--accent); color: #fff; }
+  .labels kbd { font: 11px var(--sans); color: inherit; opacity: .6; margin-right: 6px; }
+  ul.checks { list-style: none; padding: 0; margin: 0 0 16px; display: grid; gap: 8px; }
+  ul.checks li { display: flex; justify-content: space-between; padding: 10px 12px; background: var(--surface-2); border-radius: 8px; }
+  .ok { color: var(--ok); } .bad { color: var(--bad); }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; margin: 8px 0 16px; }
+  td { padding: 6px 0; border-bottom: 1px solid var(--border); } td:last-child { text-align: right; font-variant-numeric: tabular-nums; }
+  section > .card + .card { margin-top: 20px; }
+  .card-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+  .icon-btn { border: 1px solid var(--border); background: var(--bg); color: var(--muted); border-radius: 8px;
+              width: 36px; height: 36px; display: inline-grid; place-items: center; cursor: pointer; flex: none; }
+  .icon-btn:hover { color: var(--accent); border-color: var(--accent); }
+  dialog.guide { width: min(1100px, calc(100% - 32px)); max-height: calc(100% - 48px); overflow: auto;
+                 border: 1px solid var(--border); border-radius: var(--radius); padding: 20px;
+                 background: var(--surface); color: var(--text); }
+  dialog.guide::backdrop { background: rgba(20, 20, 19, .45); }
+  dialog.guide h2 { margin: 0 0 4px; font: 600 22px var(--serif); }
+  .g-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+  .g-head .sub { margin: 0; }
+  .guide h3 { font: 600 16px var(--serif); margin: 0 0 8px; }
+  .timeline { display: flex; height: 10px; border-radius: 999px; overflow: hidden; margin: 16px 0 12px; gap: 2px; }
+  .timeline i { display: block; background: var(--accent); opacity: .35; }
+  .timeline i:nth-child(odd) { opacity: .7; }
+  .stage-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+  .stage { border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; font-size: 13px; display: flex; flex-direction: column; gap: 4px; }
+  .stage .n { color: var(--accent); font: 600 13px var(--sans); }
+  .stage .t { font: 600 15px var(--serif); line-height: 1.25; }
+  .stage .d { color: var(--muted); font-variant-numeric: tabular-nums; }
+  .stage ul { list-style: none; padding: 0; margin: 4px 0 0; display: grid; gap: 2px; }
+  .stage li { display: flex; justify-content: space-between; gap: 6px; }
+  .stage li span:last-child { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .stage .rep { color: var(--muted); font-size: 12px; }
+  .g-bottom { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 24px; margin-top: 20px; }
+  @media (max-width: 820px) { .g-bottom { grid-template-columns: 1fr; } }
+  .guide ul.tips { margin: 0 0 14px; padding-left: 18px; font-size: 14px; }
+  .guide ul.tips li { margin: 3px 0; }
+  .beeps { display: flex; flex-wrap: wrap; gap: 8px; font-size: 13px; }
+  .beeps span { background: var(--surface-2); border-radius: 999px; padding: 4px 10px; }
+  .beeps b { color: var(--accent); margin-right: 4px; }
+  .label-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; }
+  .label-card { background: var(--surface-2); border-radius: 8px; padding: 8px 10px; font-size: 13px; line-height: 1.4; }
+  .label-card b { display: block; font-weight: 600; font-size: 14px; }
+  .label-card span { color: var(--muted); }
+  .tag { font: 500 11px var(--sans); color: var(--accent); border: 1px solid var(--accent); border-radius: 999px; padding: 1px 7px; align-self: flex-start; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Driver Distraction Detection <span>·</span> <small>Thu dữ liệu</small></h1>
+  <div class="pills">
+    <span class="pill" id="p-state">—</span>
+    <span class="pill" id="p-fps">— fps</span>
+    <span class="pill" id="p-face">Mặt</span>
+    <span class="pill" id="p-cue">Buzzer</span>
+    <span class="pill" id="p-power">Nguồn</span>
+    <button class="off-btn" id="b-off" type="button">Tắt máy</button>
+  </div>
+</header>
+<div class="banner" id="power-banner" role="alert" hidden></div>
+
+<main>
+  <section class="card preview">
+    <img id="preview" alt="Camera preview (mirrored)">
+    <div class="meters">
+      <div class="meter"><label><span>Nhắm mắt (eyeBlink)</span><span id="m-blink">—</span></label><div class="bar"><i id="b-blink"></i></div></div>
+      <div class="meter"><label><span>Há miệng (jawOpen)</span><span id="m-jaw">—</span></label><div class="bar"><i id="b-jaw"></i></div></div>
+    </div>
+    <p class="hint">Hình này đúng là ảnh đưa vào model, được lật như gương để dễ nhìn. Dữ liệu ghi lại không bị lật.</p>
+  </section>
+
+  <section>
+    <!-- Setup -->
+    <div class="card" id="v-setup" hidden>
+      <div class="card-head">
+        <h2>Phiên mới</h2>
+        <button type="button" class="icon-btn" id="b-guide" title="Hướng dẫn thu" aria-label="Hướng dẫn thu">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h4"/>
+          </svg>
+        </button>
+      </div>
+      <p class="sub">Điền thông tin rồi kiểm tra camera trước khi thu. Bấm biểu tượng ghi chú để xem hướng dẫn.</p>
+      <form id="f-setup" autocomplete="off">
+        <div class="field">
+          <label for="name">Tên người thu</label>
+          <input type="text" id="name" list="subjects" required placeholder="Cá sặc tai quái">
+          <datalist id="subjects"></datalist>
+          <div class="hint">Tên chỉ lưu trên thiết bị. File dữ liệu chỉ ghi mã ẩn danh (S01, S02…).</div>
+        </div>
+        <div class="field">
+          <label>Chế độ</label>
+          <div class="seg" id="mode">
+            <button type="button" data-v="solo" class="active">Tự thu (solo)</button>
+            <button type="button" data-v="operator">Có người điều khiển</button>
+          </div>
+        </div>
+        <div class="field" id="op-field" hidden>
+          <label for="operator">Tên người điều khiển</label>
+          <input type="text" id="operator" list="subjects">
+        </div>
+        <div class="row">
+          <div class="field"><label for="lighting">Ánh sáng</label>
+            <select id="lighting" required><option value="indoor">Trong nhà</option><option value="day">Ban ngày</option>
+              <option value="dusk">Chạng vạng</option><option value="night_ir">Ban đêm + IR</option></select></div>
+          <div class="field"><label for="location">Địa điểm</label>
+            <select id="location" required><option value="indoor">Trong nhà</option><option value="car">Trong xe</option></select></div>
+        </div>
+        <div class="row">
+          <div class="field"><label for="camera_position">Vị trí camera</label>
+            <select id="camera_position" required><option value="dashboard">Táp-lô</option><option value="visor">Tấm che nắng</option><option value="other">Khác</option></select></div>
+          <div class="field"><label for="glasses">Kính</label>
+            <select id="glasses"><option value="none">Không đeo</option><option value="clear">Kính thường</option><option value="sun">Kính râm</option></select></div>
+        </div>
+        <div class="row">
+          <div class="field"><label for="focus_distance_cm">Khoảng cách lấy nét (cm)</label>
+            <input type="number" id="focus_distance_cm" value="60" min="20" max="150"></div>
+          <div class="field"><label for="kss_before">Độ buồn ngủ trước (KSS 1–9)</label>
+            <select id="kss_before"><option value="">Bỏ qua</option>
+              <option value="1">1 · Rất tỉnh táo</option><option value="3">3 · Tỉnh táo</option><option value="5">5 · Bình thường</option>
+              <option value="7">7 · Buồn ngủ</option><option value="9">9 · Rất buồn ngủ</option>
+              <option value="2">2</option><option value="4">4</option><option value="6">6</option><option value="8">8</option></select></div>
+        </div>
+        <label class="check"><input type="checkbox" id="ir_lamps"> Đèn hồng ngoại đang bật</label>
+        <div class="field"><label for="notes">Ghi chú</label><textarea id="notes" rows="2"></textarea></div>
+        <div class="voice-row">
+          <label class="check" style="margin:0"><input type="checkbox" id="voice" checked> Đọc động tác bằng giọng nói</label>
+          <button class="btn ghost" type="button" id="b-voice-test">Nghe thử</button>
+          <span class="voice-note" id="voice-note"></span>
+        </div>
+        <label class="check"><input type="checkbox" id="record_video" checked> Ghi video khuôn mặt để tải về máy</label>
+        <label class="check" id="video-consent-row"><input type="checkbox" id="video_consent" checked> Người thu đồng ý cho ghi video có mặt thật.</label>
+        <label class="check"><input type="checkbox" id="consent" required checked> Người thu đã đồng ý cho ghi lại landmark khuôn mặt để phục vụ đồ án.</label>
+        <div class="error" id="e-setup"></div>
+        <div class="actions"><button class="btn" type="submit">Kiểm tra camera</button></div>
+      </form>
+      <details id="past" hidden><summary id="past-sum"></summary><div id="past-list"></div></details>
+    </div>
+
+    <!-- Precheck -->
+    <div class="card" id="v-precheck" hidden>
+      <h2>Kiểm tra camera</h2>
+      <p class="sub" id="pc-sub">Ngồi đúng vị trí, nhìn thẳng vào camera.</p>
+      <div class="big" id="pc-count"></div>
+      <ul class="checks" id="pc-list"></ul>
+      <div class="error" id="e-precheck"></div>
+      <div class="actions">
+        <button class="btn" id="b-start" hidden>Bắt đầu thu</button>
+        <button class="btn ghost" id="b-recheck" hidden>Kiểm tra lại</button>
+        <button class="btn ghost" id="b-back" hidden>Sửa thông tin</button>
+      </div>
+    </div>
+
+    <!-- Recording -->
+    <div class="card" id="v-run" hidden>
+      <div class="stage-head">
+        <div class="sub" id="r-stage" style="margin:0">—</div>
+        <span class="chip" id="r-label">—</span>
+      </div>
+      <div class="instruction" id="r-instruction">—</div>
+      <div class="big" id="r-count"></div>
+      <div class="progress"><i id="r-progress"></i></div>
+      <div class="labels" id="r-labels" hidden></div>
+      <div class="actions" style="margin-top:14px">
+        <button class="btn ghost" id="b-pause">Tạm dừng</button>
+        <button class="btn ghost" id="b-next" hidden>Bỏ qua nghỉ</button>
+        <button class="btn ghost" id="b-mark" hidden>Đánh dấu (M)</button>
+        <button class="btn ghost" id="b-finish">Kết thúc sớm</button>
+        <button class="btn danger" id="b-abort">Huỷ phiên</button>
+      </div>
+      <ol class="stages" id="r-stages"></ol>
+    </div>
+
+    <!-- Done -->
+    <div class="card" id="v-done" hidden>
+      <h2 id="d-title">Đã lưu</h2>
+      <p class="sub" id="d-sub"></p>
+      <div class="actions dl" id="d-dl"></div>
+      <p class="sub" id="d-dl-note"></p>
+      <table id="d-stats"></table>
+      <div class="field"><label for="kss_after">Độ buồn ngủ sau (KSS 1–9)</label>
+        <div class="actions"><select id="kss_after" style="max-width:220px"><option value="">Bỏ qua</option>
+          <option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>7</option><option>8</option><option>9</option></select>
+          <button class="btn ghost" id="b-kss">Lưu</button></div></div>
+      <div class="actions" style="margin-top:16px"><button class="btn" id="b-new">Phiên mới</button></div>
+    </div>
+
+  </section>
+
+</main>
+
+  <!-- Guide: opened from the note icon -->
+  <dialog id="off-dlg" class="confirm">
+    <h2>Tắt máy Pi?</h2>
+    <p>Trang này sẽ ngừng hoạt động. Muốn bật lại phải rút nguồn rồi cắm lại.</p>
+    <div class="error" id="e-off"></div>
+    <div class="actions">
+      <button class="btn danger" type="button" id="b-off-yes">Tắt máy</button>
+      <button class="btn ghost" type="button" id="b-off-no">Huỷ</button>
+    </div>
+  </dialog>
+  <div class="off-screen" id="off-screen" hidden>
+    <h2 id="off-title">Đang tắt máy</h2>
+    <p id="off-sub">Chờ đèn xanh trên Pi ngừng nháy rồi mới rút nguồn.</p>
+  </div>
+  <dialog id="guide-dlg" class="guide">
+    <div class="g-head">
+      <div>
+        <h2>Hướng dẫn thu</h2>
+        <p class="sub" id="g-sub"></p>
+      </div>
+      <button type="button" class="icon-btn" id="b-guide-close" aria-label="Đóng">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+    </div>
+    <div class="timeline" id="g-timeline"></div>
+    <div class="stage-row" id="g-stages"></div>
+    <div class="g-bottom">
+      <div>
+        <h3>Chuẩn bị</h3>
+        <ul class="tips">
+          <li>Ngồi đúng khoảng cách đã lấy nét (mặc định 60 cm), mặt ở giữa khung hình.</li>
+          <li>Không xoay ống kính trong suốt quá trình thu.</li>
+          <li>Diễn tự nhiên. Giữ đầu trong khung hình kể cả khi gục đầu.</li>
+          <li>Khi nhắm mắt thì nhắm hẳn, <b>không hé mắt nhìn màn hình</b>.</li>
+        </ul>
+        <h3>Tiếng beep</h3>
+        <div class="beeps">
+          <span><b>•</b> 1 ngắn: đổi động tác</span>
+          <span><b>• •</b> 2 ngắn: hết phần, nghỉ 10 s</span>
+          <span><b>—</b> 1 dài: xong phiên</span>
+        </div>
+      </div>
+      <div>
+        <h3>Các trạng thái</h3>
+        <div class="label-grid" id="g-labels"></div>
+      </div>
+    </div>
+  </dialog>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (t) => String(t).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+const LABEL_VI = { normal: 'Bình thường', talking: 'Nói chuyện', eyes_half: 'Lim dim',
+                   eyes_closed: 'Nhắm mắt', yawn: 'Ngáp', nodding: 'Gục đầu', unlabeled: 'Không nhãn' };
+const STATE_VI = { idle: 'Chờ', precheck: 'Đang kiểm tra', precheck_failed: 'Kiểm tra lỗi', ready: 'Sẵn sàng',
+                   countdown: 'Đếm ngược', running: 'Đang thu', rest: 'Nghỉ', paused: 'Tạm dừng',
+                   finished: 'Hoàn tất', aborted: 'Đã huỷ' };
+let mode = 'solo', last = {}, audio = null, current = null, labelsBuilt = false;
+
+function beep(pattern) {
+  if (!audio) return;
+  let t = audio.currentTime;
+  for (const [on, off] of pattern) {
+    const o = audio.createOscillator(), g = audio.createGain();
+    o.frequency.value = 880; o.connect(g); g.connect(audio.destination);
+    g.gain.setValueAtTime(0.35, t); g.gain.setValueAtTime(0, t + on); o.start(t); o.stop(t + on + 0.02);
+    t += on + off;
+  }
+}
+function unlockAudio() {
+  if (!audio) audio = new (window.AudioContext || window.webkitAudioContext)();
+  if (window.speechSynthesis) speechSynthesis.speak(new SpeechSynthesisUtterance(' '));  // iOS needs a first speak inside a tap
+}
+
+let viVoice = null;
+function pickVoice() {
+  if (!window.speechSynthesis) { $('voice-note').textContent = 'Trình duyệt này không hỗ trợ giọng đọc, chỉ còn tiếng bíp.'; return; }
+  viVoice = speechSynthesis.getVoices().find(v => v.lang.toLowerCase().replace('_', '-').startsWith('vi')) || null;
+  $('voice-note').textContent = viVoice ? `Giọng: ${viVoice.name}` : 'Thiết bị này không có giọng tiếng Việt, chỉ còn tiếng bíp.';
+}
+function say(text, interrupt = true) {
+  if (!viVoice || !$('voice').checked || !text) return;
+  if (interrupt) speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(text);
+  u.voice = viVoice; u.lang = viVoice.lang;
+  speechSynthesis.speak(u);
+}
+// short on purpose: a long sentence makes the subject act late on 4-5 s steps, while the label has already changed
+const spoken = (s) => [LABEL_VI[s.label], s.note].filter(Boolean).join(', ');
+
+async function api(path, body) {
+  const r = await fetch('api/' + path, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+                                          body: JSON.stringify(body || {}) });
+  const j = await r.json();
+  if (!r.ok) throw new Error(j.error || r.statusText);
+  render(j); return j;
+}
+
+$('mode').onclick = (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  mode = b.dataset.v;
+  for (const x of $('mode').children) x.classList.toggle('active', x === b);
+  $('op-field').hidden = mode !== 'operator';
+};
+
+$('f-setup').onsubmit = async (e) => {
+  e.preventDefault(); unlockAudio(); $('e-setup').textContent = '';
+  const v = (id) => $(id).value;
+  try {
+    await api('session', { name: v('name'), mode, operator: v('operator'), lighting: v('lighting'),
+      location: v('location'), camera_position: v('camera_position'), glasses: v('glasses'),
+      focus_distance_cm: v('focus_distance_cm'), kss_before: v('kss_before'), ir_lamps: $('ir_lamps').checked,
+      notes: v('notes'), consent: $('consent').checked,
+      record_video: $('record_video').checked, video_consent: $('video_consent').checked,
+      client_epoch_ms: Date.now(), client_tz_offset_min: -new Date().getTimezoneOffset() });
+  } catch (err) { $('e-setup').textContent = err.message; }
+};
+$('record_video').onchange = () => { $('video-consent-row').hidden = !$('record_video').checked; };
+const dlLinks = (id, hasVideo, downloaded) => `<a class="btn" href="download/${id}/zip">Tải tất cả (.zip)</a>`
+  + (hasVideo ? `<a class="btn ghost" href="download/${id}/video">Video</a>` : '')
+  + `<a class="btn ghost" href="download/${id}/csv">CSV</a><a class="btn ghost" href="download/${id}/meta">Meta</a>`
+  + `<button class="btn danger" type="button" data-del="${id}" ${downloaded ? '' : 'disabled'}>Xóa khỏi Pi</button>`;
+document.addEventListener('click', async (e) => {
+  const id = e.target.dataset && e.target.dataset.del; if (!id) return;
+  if (!confirm(`Xóa ${id} khỏi Pi? Không khôi phục được. Hãy chắc file .zip đã nằm trên máy của mày.`)) return;
+  await fetch(`api/sessions/${id}/delete`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"confirm":true}' });
+  loadSessions();
+});
+async function loadFormLast() {
+  try {
+    const f = await (await fetch('api/form_last')).json();
+    for (const k of ['lighting', 'location', 'camera_position', 'glasses', 'focus_distance_cm']) if (f[k]) $(k).value = f[k];
+    if (f.ir_lamps != null) $('ir_lamps').checked = !!f.ir_lamps;
+    if (f.mode) { const b = [...$('mode').children].find(x => x.dataset.v === f.mode); if (b) b.click(); }
+  } catch (e) {}
+}
+const DL_BLOCKED = 'Chỉ tải được khi điện thoại hoặc laptop nối vào Wi-Fi của Pi.';
+async function loadSessions() {
+  try {
+    const r = await (await fetch('api/sessions')).json();
+    $('past').hidden = !r.sessions.length;
+    $('past-sum').textContent = `Phiên đã thu (${r.sessions.length})`;
+    $('past-list').innerHTML = r.download_allowed ? r.sessions.map(s =>
+      `<div class="past-row"><span>${esc(s.session_id)} · ${s.mb} MB${s.completed ? '' : ' · chưa trọn'}</span>`
+      + `<span class="actions" style="margin:0">${dlLinks(esc(s.session_id), s.has_video, s.downloaded)}</span></div>`).join('') : `<p class="sub">${DL_BLOCKED}</p>`;
+    if (current && current.session) {
+      const me = r.sessions.find(x => x.session_id === current.session.session_id);
+      $('d-dl').innerHTML = r.download_allowed && me ? dlLinks(esc(me.session_id), me.has_video, me.downloaded) : '';
+      $('d-dl-note').textContent = !r.download_allowed ? DL_BLOCKED
+        : me ? (me.downloaded ? 'Đã tải xong file .zip. Mở thử trên máy rồi bấm Xóa khỏi Pi để dọn.'
+          : `${me.mb} MB. Giữ màn hình sáng tới khi tải xong .zip, nút Xóa khỏi Pi sẽ mở sau đó.`) : '';
+    }
+  } catch (e) {}
+}
+$('b-voice-test').onclick = () => { unlockAudio(); pickVoice(); say('Nhắm hẳn mắt, đầu thẳng'); };
+$('b-off').onclick = () => { $('e-off').textContent = ''; $('off-dlg').showModal(); };
+$('b-off-no').onclick = () => $('off-dlg').close();
+$('b-off-yes').onclick = async () => {
+  try { await api('shutdown', { confirm: true }); $('off-dlg').close(); } catch (e) { $('e-off').textContent = e.message; }
+};
+$('b-start').onclick = () => { unlockAudio(); api('start').catch(e => $('e-precheck').textContent = e.message); };
+$('b-recheck').onclick = () => api('precheck').catch(e => $('e-precheck').textContent = e.message);
+$('b-back').onclick = () => api('new');
+$('b-pause').onclick = () => api(current && current.state === 'paused' ? 'resume' : 'pause');
+$('b-next').onclick = () => api('next');
+$('b-mark').onclick = () => api('mark');
+$('b-finish').onclick = () => { if (confirm('Kết thúc sớm và lưu những gì đã thu?')) api('finish'); };
+$('b-abort').onclick = () => { if (confirm('Huỷ phiên? File sẽ giữ đuôi .partial và không dùng để train.')) api('abort'); };
+$('b-new').onclick = () => api('new');
+$('b-kss').onclick = () => api('kss_after', { value: $('kss_after').value });
+
+function buildLabels(labels) {
+  const box = $('r-labels'); box.innerHTML = '';
+  labels.forEach((l, i) => {
+    const b = document.createElement('button');
+    b.dataset.label = l; b.innerHTML = `<kbd>${i + 1}</kbd>${LABEL_VI[l] || l}`;
+    b.onclick = () => api('label', { label: b.classList.contains('active') ? null : l });
+    box.appendChild(b);
+  });
+  labelsBuilt = true;
+}
+
+document.addEventListener('keydown', (e) => {
+  if (!current || !['running', 'rest', 'paused'].includes(current.state)) return;
+  if (e.target.matches('input, textarea, select')) return;
+  if (e.code === 'Space') { e.preventDefault(); $('b-pause').click(); }
+  if (current.session && current.session.mode === 'operator') {
+    if (e.key.toLowerCase() === 'm') api('mark');
+    const n = parseInt(e.key, 10);
+    if (n >= 1 && n <= current.labels.length) api('label', { label: current.labels[n - 1] });
+    if (e.key === '0' || e.key === 'Escape') api('label', { label: null });
+  }
+});
+
+function fmt(s) { return s == null ? '' : Math.ceil(s); }
+
+function render(s) {
+  current = s;
+  const st = s.state;
+  $('p-state').textContent = STATE_VI[st] || st;
+  $('p-fps').textContent = (s.live.fps || 0) + ' fps';
+  $('p-face').textContent = s.live.face ? 'Thấy mặt' : 'Không thấy mặt';
+  $('p-face').className = 'pill ' + (s.live.face ? 'on' : 'off');
+  $('p-cue').textContent = s.cue_available ? 'Buzzer bật' : 'Không có buzzer';
+  const p = s.power;
+  $('p-power').textContent = !p.available ? 'Không đo được điện'
+    : (p.level === 'bad' ? 'Nguồn lỗi' : p.level === 'warn' ? 'Nguồn cần xem' : 'Nguồn ổn') + (p.temp_c != null ? ` · ${Math.round(p.temp_c)}°C` : '');
+  $('p-power').className = 'pill ' + ({ ok: 'on', warn: 'warn', bad: 'off' }[p.level] || '');
+  $('power-banner').hidden = !p.message;
+  $('power-banner').textContent = p.message;
+  $('power-banner').className = 'banner ' + p.level;
+  if (p.level === 'bad' && last.power !== 'bad') { beep([[0.3, 0.1], [0.3, 0]]); say('Nguồn đang yếu', false); }
+  $('b-off').disabled = ['precheck', 'countdown', 'running', 'rest', 'paused'].includes(st);
+  $('off-screen').hidden = !s.shutting_down;
+  $('off-sub').textContent = s.shutting_down === 'dry' ? 'Chế độ thử: máy không tắt, màn hình này tự đóng sau vài giây.'
+    : 'Chờ đèn xanh trên Pi ngừng nháy rồi mới rút nguồn.';
+  for (const [k, max] of [['blink', 1], ['jaw', 1]]) {
+    const val = s.live[k];
+    $('m-' + k).textContent = val == null ? '—' : val.toFixed(2);
+    $('b-' + k).style.width = val == null ? '0' : Math.min(100, val / max * 100) + '%';
+  }
+  const dl = $('subjects');
+  if (dl.childElementCount !== s.subjects.length) dl.innerHTML = s.subjects.map(n => `<option value="${esc(n)}">`).join('');
+
+  $('v-setup').hidden = st !== 'idle';
+  $('v-precheck').hidden = !['precheck', 'precheck_failed', 'ready'].includes(st);
+  $('v-run').hidden = !['countdown', 'running', 'rest', 'paused'].includes(st);
+  $('v-done').hidden = !['finished', 'aborted'].includes(st);
+
+  if (!$('v-precheck').hidden) {
+    $('pc-count').textContent = st === 'precheck' ? fmt(s.remaining_s) : '';
+    $('pc-sub').textContent = st === 'precheck' ? 'Ngồi đúng vị trí, nhìn thẳng vào camera.'
+      : st === 'ready' ? `Đạt. Mã người thu: ${s.session.subject_id}. Bấm bắt đầu khi sẵn sàng.`
+      : 'Chưa đạt. Chỉnh lại vị trí hoặc ánh sáng rồi kiểm tra lại.';
+    $('pc-list').innerHTML = (s.precheck || []).map(c =>
+      `<li><span>${c.name}</span><span class="${c.ok ? 'ok' : 'bad'}">${c.value} ${c.ok ? '✓' : '✗'} <small style="color:var(--muted)">(${c.need})</small></span></li>`).join('');
+    $('b-start').hidden = st !== 'ready';
+    $('b-recheck').hidden = st === 'precheck';
+    $('b-back').hidden = st === 'precheck';
+  }
+
+  if (!$('v-run').hidden) {
+    const op = s.session && s.session.mode === 'operator';
+    if (op && !labelsBuilt) buildLabels(s.labels);
+    $('r-labels').hidden = !op; $('b-mark').hidden = !op;
+    $('r-stage').textContent = st === 'countdown' ? 'Sắp bắt đầu' : st === 'rest' ? 'Nghỉ giữa các phần'
+      : st === 'paused' ? 'Tạm dừng' : (s.stage_title || '');
+    $('r-instruction').textContent = s.instruction || '';
+    $('r-count').textContent = fmt(s.remaining_s);
+    $('r-label').textContent = LABEL_VI[s.label] || s.label || '—';
+    $('r-label').className = 'chip' + (s.label_src === 'operator' ? ' op' : '');
+    $('r-progress').style.width = ((s.stage_progress || 0) * 100) + '%';
+    $('b-pause').textContent = st === 'paused' ? 'Tiếp tục' : 'Tạm dừng';
+    $('b-next').hidden = st !== 'rest';
+    for (const b of $('r-labels').children) b.classList.toggle('active', s.label_src === 'operator' && b.dataset.label === s.label);
+    $('r-stages').innerHTML = (s.stages || []).map((x, i) => {
+      const cls = i < s.stage_index ? 'done' : (i === s.stage_index && st === 'running') ? 'cur' : '';
+      return `<li class="${cls}"><span>${i < s.stage_index ? '✓ ' : ''}${x.title}</span><span>${Math.round(x.seconds)} s</span></li>`;
+    }).join('');
+  }
+
+  if (!$('v-done').hidden) {
+    $('d-title').textContent = st === 'finished' ? 'Đã lưu phiên' : 'Phiên đã huỷ';
+    $('d-sub').textContent = s.message || '';
+    const t = s.stats || {};
+    const rows = [['Số frame', t.frames], ['Thời lượng', (t.duration_s || 0) + ' s'], ['FPS trung bình', t.fps_mean],
+                  ['FPS thấp nhất (1 s)', t.fps_min_1s], ['Tỉ lệ thấy mặt', t.face_found_ratio != null ? Math.round(t.face_found_ratio * 100) + '%' : '']];
+    for (const [k, v] of Object.entries(t.seconds_per_label || {})) rows.push([LABEL_VI[k] || k, v + ' s']);
+    $('d-stats').innerHTML = rows.map(([k, v]) => `<tr><td>${k}</td><td>${v ?? '—'}</td></tr>`).join('');
+  }
+
+  if (st !== 'running' && st !== 'rest' && st !== 'paused' && st !== 'countdown') labelsBuilt = false;
+  // browser cues for whoever holds the phone (the buzzer covers the subject)
+  if (last.state !== undefined) {
+    if (st === 'countdown' && last.state !== st) say('Chuẩn bị');
+    if (st === 'running' && (last.instruction !== s.instruction || last.state !== 'running')) { beep([[0.12, 0]]); say(spoken(s)); }
+    if (st === 'rest' && last.state !== 'rest') { beep([[0.12, 0.15], [0.12, 0]]); say('Nghỉ'); }
+    if (st === 'paused' && last.state !== st) say('Tạm dừng');
+    if ((st === 'finished' || st === 'aborted') && last.state !== st) {
+      beep([[0.8, 0]]);
+      say(st === 'finished' ? 'Xong phiên' : (s.message || '').startsWith('Mất camera') ? 'Mất camera' : 'Đã huỷ phiên');
+    }
+  }
+  if (['idle', 'finished', 'aborted'].includes(st) && last.state !== st) loadSessions();
+  last = { state: st, instruction: s.instruction, power: p.level };
+}
+
+async function loadGuide() {
+  try {
+    const g = await (await fetch('api/guide')).json();
+    const name = Object.fromEntries(g.labels.map(l => [l.id, l.name]));
+    $('g-labels').innerHTML = g.labels.map(l => `<div class="label-card"><b>${esc(l.name)}</b><span>${esc(l.how)}</span></div>`).join('');
+    const total = g.stages.reduce((a, s) => a + s.seconds, 0);
+    $('g-sub').textContent = `Kịch bản ${g.script_id}${g.scale !== 1 ? ` (chế độ thử ×${g.scale})` : ''} · khoảng ${Math.round(total / 60)} phút thu, chưa tính nghỉ.`
+      + ' Người thu chỉ cần làm đúng động tác theo tiếng beep.';
+    $('g-timeline').innerHTML = g.stages.map(s => `<i style="flex:${s.seconds}" title="${esc(s.title)} · ${s.seconds} s"></i>`).join('');
+    $('g-stages').innerHTML = g.stages.map((s, i) => {
+      const steps = s.steps.length === 1 ? `<div class="d">${esc(s.steps[0].instruction)}</div>`
+        : `<div class="rep">${s.repeat > 1 ? `Lặp ${s.repeat} lần:` : ''}</div><ul>` + s.steps.map(x =>
+            `<li><span>${esc(name[x.label] || x.label)}${x.note ? ` (${esc(x.note)})` : ''}</span><span>${x.seconds} s</span></li>`).join('') + '</ul>';
+      return `<div class="stage"><span class="n">${i + 1}</span><span class="t">${esc(s.title)}</span>`
+        + `<span class="d">${s.seconds} s</span>${s.operator_only ? '<span class="tag">Có người điều khiển</span>' : ''}${steps}</div>`;
+    }).join('');
+  } catch (e) {}
+}
+loadGuide();
+// polled, not an MJPEG stream: a stream freezes for good on a server restart and phones stall it
+let frameTimer;
+function nextFrame() { clearTimeout(frameTimer); frameTimer = setTimeout(nextFrame, 3000); $('preview').src = 'frame.jpg?t=' + Date.now(); }
+$('preview').onload = () => { clearTimeout(frameTimer); frameTimer = setTimeout(nextFrame, 120); };
+$('preview').onerror = () => { clearTimeout(frameTimer); frameTimer = setTimeout(nextFrame, 1000); };
+nextFrame();
+pickVoice();
+loadFormLast();
+setInterval(() => { if (current && ['idle', 'finished', 'aborted'].includes(current.state)) loadSessions(); }, 3000);
+if (window.speechSynthesis) speechSynthesis.onvoiceschanged = pickVoice;
+$('b-guide').onclick = () => $('guide-dlg').showModal();
+$('b-guide-close').onclick = () => $('guide-dlg').close();
+$('guide-dlg').addEventListener('click', (e) => { if (e.target === $('guide-dlg')) $('guide-dlg').close(); });
+
+async function poll() {
+  try { render(await (await fetch('api/status')).json()); } catch (e) {}
+  setTimeout(poll, 300);
+}
+poll();
+</script>
+</body>
+</html>
