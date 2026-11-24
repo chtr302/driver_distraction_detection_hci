@@ -26,7 +26,8 @@ wakeguard/
     water_tank.py      old tank, used only by the MLP baseline and the webcam demo
   calibration/         Face ID-style gates, driver profiles (week 3)
   learning/bandit.py   Thompson sampling over L1 arms (week 3)
-  io/                  feedback.py today; hal.py, gpio.py, mock.py, esp32.py, patterns.py (week 2)
+  io/                  patterns.py (one rhythm per layer), hal.py (Annunciator, GpioDriver, MockDriver);
+                       esp32.py next; feedback.py = old 3-level HAL, MLP baseline only
   events/log.py        JSONL event log, trip summary (week 2)
   web/                 Flask + SSE dashboard (week 2)
   watchdog.py          (week 2)

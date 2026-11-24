@@ -182,5 +182,7 @@ on the Pi. Distraction stays silent until then.
   may sound.
 - Whether distraction may be muted (implemented: no).
 - Team lead sign-off on the proposed rule.
-- Exact beep patterns for L1/L2/L3 on the existing buzzer (they must sound different).
+- Beep patterns: implemented 2026-11-24 in `wakeguard/io/patterns.py` (L1 3 short beeps once; L2 0.25/0.15 s; L3
+  continuous; no face 1 short beep; fault 1 long beep; distraction double beep), all distinct (`tests/test_io.py`).
+  To confirm by ear on the real buzzer.
 - Whether "Hữu ích" acknowledges L1 or only gives RL a reward.

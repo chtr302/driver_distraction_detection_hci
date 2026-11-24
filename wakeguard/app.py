@@ -3,11 +3,12 @@
     python -m wakeguard.app                          # laptop webcam (dev), console status once per second
     python -m wakeguard.app --backend rpicam         # Pi camera
     python -m wakeguard.app --seconds 60 --show      # stop after 60 s, preview window with the status
+    python -m wakeguard.app --video clip.mp4         # a recording played in real time (dev, demo fallback)
 
 Frames are processed at 12 fps (the GRU's training rate); extra camera frames are dropped. A camera that delivers
 nothing for CAMERA_STALL_S puts the system in FAULT, which is announced (never a silent "awake").
-Week 1 scope: the output adapter maps commands onto today's 3-level HAL (wakeguard/io/feedback.py); distinct
-patterns per layer, the web dashboard, event log and watchdog come in week 2 (docs/ARCHITECTURE.md).
+Outputs: wakeguard/io/hal.Annunciator (one buzzer rhythm per layer, GPIO on the Pi, a recording mock elsewhere).
+Self-test at boot: models load, the camera delivers a frame within 3 s, the LED/buzzer driver accepts commands.
 """
 from __future__ import annotations
 
@@ -17,36 +18,11 @@ import time
 import numpy as np
 
 from wakeguard import config as C
+from wakeguard.io.hal import Annunciator
 from wakeguard.monitor import FrameOut, Monitor
-from wakeguard.rules.arbiter import Command
 from wakeguard.vision.capture import apply_color_mode, open_source
 from wakeguard.vision.face_onnx import FaceOnnx
 from wakeguard.vision.features import face_inputs
-
-HAL_LEVEL = {"ok": 0, "calibrating": 0, "drowsy": 1, "distracted": 1, "no_face": 1, "degraded": 1, "fault": 1,
-             "microsleep": 2, "sleep": 2}
-
-
-class Outputs:
-    """Adapter from Command to the current FeedbackHAL (levels 0/1/2). Replaced by wakeguard/io/hal.py in week 2."""
-
-    def __init__(self, hal=None):
-        if hal is None:
-            from wakeguard.io.feedback import FeedbackHAL
-            hal = FeedbackHAL()
-        self.hal = hal
-        self.last_kind = None
-
-    def apply(self, cmd: Command, muted: bool) -> None:
-        if cmd.kind == "calibrating":
-            self.hal.set_calibration_mode(True)
-        else:
-            self.hal.trigger(HAL_LEVEL[cmd.kind], muted=muted and cmd.mutable)
-        self.last_kind = cmd.kind
-
-    def close(self) -> None:
-        self.hal.cleanup()
-
 
 def status_line(o: FrameOut, fps: float, ms: float) -> str:
     c = o.command
@@ -58,7 +34,8 @@ def status_line(o: FrameOut, fps: float, ms: float) -> str:
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--backend", default="cv2", choices=["cv2", "rpicam", "picamera2"])
+    ap.add_argument("--backend", default="cv2", choices=["cv2", "rpicam", "picamera2", "video"])
+    ap.add_argument("--video", help="play this file as the camera (sets --backend video)")
     ap.add_argument("--camera", type=int, default=C.CAMERA_INDEX)
     ap.add_argument("--color", default="gray3", help="gray3 (as the training data) or rgb")
     ap.add_argument("--seconds", type=float, default=0, help="stop after this many seconds (0 = until Ctrl+C)")
@@ -66,19 +43,24 @@ def main() -> None:
     ap.add_argument("--mute", action="store_true", help="start muted (L2/L3 and distraction still sound)")
     a = ap.parse_args()
 
-    cam = open_source(a.backend, index=a.camera, width=C.FRAME_WIDTH, height=C.FRAME_HEIGHT)
+    if a.video:
+        a.backend = "video"
+    cam = open_source(a.backend, index=a.camera, width=C.FRAME_WIDTH, height=C.FRAME_HEIGHT, path=a.video)
     face = FaceOnnx()
     mon = Monitor()
-    out = Outputs()
     t0 = time.monotonic()
     now = lambda: time.monotonic() - t0  # noqa: E731
+    out = Annunciator()
+    out.start(clock=now)
 
     cam.start()
     first = None
     while first is None and now() < 3.0:  # self-test: models loaded above; the camera must deliver a frame
         first = cam.read()
-    mon.start(now(), self_test_ok=first is not None, reason="" if first else "no camera frame in 3 s")
-    print(f"self-test {'passed' if first else 'FAILED'}; calibrating: look ahead, stay awake for {C.CALIB_S:.0f} s",
+    io_ok = out.self_test(clock=now)
+    reason = "" if first is not None and io_ok else ("no camera frame in 3 s" if first is None else "LED/buzzer driver")
+    mon.start(now(), self_test_ok=first is not None and io_ok, reason=reason)
+    print(f"self-test {'passed' if not reason else 'FAILED: ' + reason} (outputs: {type(out.driver).__name__}); calibrating: look ahead, stay awake for {C.CALIB_S:.0f} s",
           flush=True)
 
     next_t, last_frame_t, last_print = now(), now(), -1.0
@@ -94,7 +76,7 @@ def main() -> None:
                 if t - last_frame_t > C.CAMERA_STALL_S:
                     mon.sm.camera_stall(t)
                     cmd = mon.rules.arbiter.step(t, mon.sm.state)
-                    out.apply(cmd, a.mute)
+                    out.update(t, cmd, a.mute)
                     if t - last_print >= 1.0:
                         print(f"[{t:7.1f}s] FAULT: {cmd.message}", flush=True)
                         last_print = t
@@ -108,7 +90,7 @@ def main() -> None:
             img = apply_color_mode(fr.rgb, a.color)
             h, w = img.shape[:2]
             o = mon.step(t, face_inputs(face.detect(img)), w, h, muted=a.mute)
-            out.apply(o.command, a.mute)
+            out.update(t, o.command, a.mute)
             ms = (time.perf_counter() - p0) * 1000
             times.append(ms)
             if t - last_print >= 1.0 or o.onsets:

@@ -221,11 +221,56 @@ class Cv2Source:
                 "sensor_mode": None, "tuning": None, "noise_reduction": None}
 
 
+class VideoFileSource:
+    """A recorded video played at its own speed, as if it were a camera (dev, regression, demo fallback).
+    read() waits until the wall clock reaches the frame's timestamp, so the app's 12 fps pacing sees real time.
+    Returns None at the end of the file (the app then sees a camera stall)."""
+
+    def __init__(self, path: str, realtime: bool = True):
+        self.path, self.realtime = str(path), realtime
+        self._cap = None
+        self._i = 0
+        self._t0 = 0.0
+        self.fps = 30.0
+
+    def start(self) -> None:
+        self._cap = cv2.VideoCapture(self.path)
+        if not self._cap.isOpened():
+            raise RuntimeError(f"cannot open video {self.path}")
+        self.fps = self._cap.get(cv2.CAP_PROP_FPS) or 30.0
+        self._t0 = time.monotonic()
+
+    def read(self) -> Frame | None:
+        ok, bgr = self._cap.read()
+        if not ok:
+            return None
+        due = self._t0 + self._i / self.fps
+        self._i += 1
+        if self.realtime:
+            wait = due - time.monotonic()
+            if wait > 0:
+                time.sleep(wait)
+        return Frame(rgb=cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB), t_grab_ns=time.monotonic_ns())
+
+    def metadata(self) -> dict:
+        return {}
+
+    def stop(self) -> None:
+        if self._cap is not None:
+            self._cap.release()
+
+    def info(self) -> dict:
+        return {"backend": "video", "path": self.path, "fps": self.fps}
+
+
 def open_source(backend: str, **kwargs):
-    if backend == "rpicam":
-        return RpicamSource(**kwargs)
-    if backend == "picamera2":
-        return Picamera2Source(**kwargs)
+    if backend in ("rpicam", "picamera2"):  # callers may pass every source's options; keep only this one's
+        import inspect
+        cls = RpicamSource if backend == "rpicam" else Picamera2Source
+        accepted = set(inspect.signature(cls.__init__).parameters) - {"self"}
+        return cls(**{k: v for k, v in kwargs.items() if k in accepted})
+    if backend == "video":
+        return VideoFileSource(kwargs["path"], realtime=kwargs.get("realtime", True))
     if backend == "cv2":
         return Cv2Source(**{k: v for k, v in kwargs.items() if k in ("index", "width", "height")})
     raise ValueError(f"unknown backend: {backend}")
