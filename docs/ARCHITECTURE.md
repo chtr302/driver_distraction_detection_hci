@@ -30,7 +30,9 @@ wakeguard/
                        esp32.py next; feedback.py = old 3-level HAL, MLP baseline only
   events/log.py        JSONL event log per trip in logs/ (decisions only, no images), trip summary
   web/                 server.py (Flask, SSE /api/stream, POST /api/action), state.py (Shared queue, Profiles),
-                       dashboard.html (self-contained, offline; status, score chart, 5 driver buttons, profiles)
+                       dashboard.html (offline; status, score chart, 5 driver buttons, profiles),
+                       static/ui.css = UI kit shared with lab/collect (same look; dark forced 18:00-06:00)
+  calibration/quality.py  camera quality gates shared with the collector's pre-check (same thresholds)
   watchdog.py          (week 2)
 lab/
   training/  datasets/  camera/  demo/  collect/  kaggle/  baselines/mlp/

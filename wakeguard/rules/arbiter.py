@@ -64,5 +64,5 @@ class Arbiter:
             msg = "Không thấy mặt tài xế: hệ thống tạm không giám sát" if no_face else "Hệ thống chạy chậm, giám sát kém"
             return Command("no_face" if no_face else "degraded", "blue", chime=chime, message=msg)
         if state in (State.BOOT, State.SELF_TEST, State.CALIBRATING):
-            return Command("calibrating", "blue", message="Đang hiệu chuẩn: nhìn thẳng về phía trước")
+            return Command("calibrating", "blue", message="Nhìn thẳng về phía trước và giữ tỉnh táo")
         return Command("ok", "green")

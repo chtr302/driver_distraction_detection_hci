@@ -3,174 +3,206 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>WakeGuard</title>
+<title>WakeGuard · Giám sát tài xế</title>
+<link rel="stylesheet" href="ui.css">
 <style>
-  :root {
-    --bg: #0f1115; --panel: #181b22; --line: #2a2f3a; --fg: #e8eaed; --muted: #9aa0aa;
-    --green: #1f9d55; --blue: #2b6cb0; --yellow: #d69e2e; --red: #c53030; --white: #cbd5e0;
-    --accent: #63b3ed;
-  }
-  * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
-  main { max-width: 960px; margin: 0 auto; padding: 16px; display: grid; gap: 12px; }
-  #banner { border-radius: 12px; padding: 18px 20px; background: var(--green); transition: background .2s; }
-  #banner.blue { background: var(--blue); } #banner.yellow { background: var(--yellow); color: #111; }
-  #banner.red { background: var(--red); animation: pulse 0.8s infinite alternate; } #banner.white { background: var(--white); color: #111; }
-  @keyframes pulse { from { filter: brightness(1); } to { filter: brightness(1.35); } }
-  #kind { font-size: 34px; font-weight: 800; letter-spacing: .5px; }
-  #message { font-size: 20px; margin-top: 4px; min-height: 28px; }
-  #meta { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; font-size: 14px; }
-  .chip { padding: 2px 10px; border-radius: 999px; background: rgba(0,0,0,.25); }
-  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
-  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px; }
-  .label { color: var(--muted); font-size: 13px; text-transform: uppercase; letter-spacing: .6px; }
-  .value { font-size: 28px; font-weight: 700; font-variant-numeric: tabular-nums; margin-top: 4px; }
-  .bar { position: relative; height: 14px; background: #0b0d11; border-radius: 7px; margin-top: 10px; overflow: hidden; }
-  .bar > i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--accent); width: 0; }
-  .bar > b { position: absolute; top: -2px; bottom: -2px; width: 3px; background: var(--yellow); }
-  canvas { width: 100%; height: 140px; display: block; }
-  .buttons { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
-  button { font: inherit; font-size: 18px; font-weight: 700; padding: 16px 10px; border-radius: 10px; border: 1px solid var(--line);
-           background: #222733; color: var(--fg); cursor: pointer; min-height: 60px; }
-  button:active { transform: scale(.98); }
-  button.good { background: #1c3b2b; } button.bad { background: #3b1c1c; } button.on { outline: 2px solid var(--yellow); }
-  #events { font-size: 14px; color: var(--muted); max-height: 140px; overflow: auto; margin: 6px 0 0; padding-left: 18px; }
-  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 8px; }
-  select, input { font: inherit; font-size: 16px; padding: 10px; border-radius: 8px; border: 1px solid var(--line); background: #0b0d11; color: var(--fg); }
-  #conn { position: fixed; top: 0; left: 0; right: 0; padding: 8px; text-align: center; background: var(--red); font-weight: 700; display: none; z-index: 9; }
-  footer { color: var(--muted); font-size: 13px; text-align: center; }
-  #toast { min-height: 20px; color: var(--accent); font-size: 14px; }
+  main { max-width: 1100px; margin: 0 auto; padding: 20px 16px 48px; display: grid; gap: 20px;
+         grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); align-items: start; }
+  @media (max-width: 820px) { main { grid-template-columns: 1fr; } }
+  section > .card + .card, section > .status + .card { margin-top: 20px; }
+  .meters { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px; }
+  @media (max-width: 560px) { .meters { grid-template-columns: 1fr; } }
+  canvas { width: 100%; height: 150px; display: block; margin-top: 8px; }
+  .grid-btn { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .grid-btn .wide { grid-column: 1 / -1; }
+  ul.events { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; max-height: 220px; overflow: auto; }
+  ul.events li { display: flex; justify-content: space-between; gap: 10px; padding: 8px 12px; border-radius: 8px;
+                 background: var(--surface-2); font-size: 14px; }
+  ul.events li span:first-child { color: var(--muted); font-variant-numeric: tabular-nums; }
+  .profile-row { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
 </style>
 </head>
 <body>
-<div id="conn">MẤT KẾT NỐI VỚI THIẾT BỊ: màn hình không còn cập nhật</div>
+<div class="conn-lost" id="conn" hidden>Mất kết nối với thiết bị: màn hình không còn cập nhật</div>
+<header>
+  <h1>WakeGuard <span>·</span> <small>Giám sát tài xế</small></h1>
+  <div class="pills">
+    <span class="pill" id="p-state">—</span>
+    <span class="pill" id="p-fps">— fps</span>
+    <span class="pill" id="p-face">Mặt</span>
+    <span class="pill" id="p-sound">Âm thanh</span>
+    <span class="pill" id="p-profile">Tài xế</span>
+    <button class="icon-btn" id="b-theme" type="button" title="Đổi sáng / tối" aria-label="Đổi sáng / tối">◐</button>
+  </div>
+</header>
+
 <main>
-  <section id="banner">
-    <div id="kind">ĐANG KHỞI ĐỘNG</div>
-    <div id="message"></div>
-    <div id="meta"><span class="chip" id="state">BOOT</span><span class="chip" id="profile">tài xế: -</span><span class="chip" id="mutechip"></span></div>
-    <div class="bar" id="calibbar" style="display:none"><i id="calib"></i></div>
-  </section>
-
-  <section class="grid">
-    <div class="card"><div class="label">Khuôn mặt</div><div class="value" id="face">-</div></div>
-    <div class="card"><div class="label">Nhắm mắt liên tục</div><div class="value" id="closed">-</div>
-      <div class="bar"><i id="closedbar"></i><b style="left:66.6%"></b></div></div>
-    <div class="card"><div class="label">Điểm buồn ngủ (vạch = ngưỡng)</div><div class="value" id="ema">-</div>
-      <div class="bar"><i id="emabar"></i><b id="emamark"></b></div></div>
-    <div class="card"><div class="label">Buồn ngủ trong 2 phút</div><div class="value" id="share">-</div>
-      <div class="bar"><i id="sharebar"></i><b id="sharemark"></b></div></div>
-  </section>
-
-  <section class="card">
-    <div class="label">Điểm buồn ngủ, 60 giây gần nhất</div>
-    <canvas id="chart" width="900" height="140"></canvas>
-  </section>
-
-  <section class="buttons">
-    <button id="ack">Đã hiểu</button>
-    <button id="useful" class="good">Cảnh báo hữu ích</button>
-    <button id="false" class="bad">Báo sai</button>
-    <button id="mute">Tắt tiếng</button>
-    <button id="recal">Hiệu chuẩn lại</button>
-  </section>
-  <div id="toast"></div>
-
-  <section class="card">
-    <div class="label">Hồ sơ tài xế</div>
-    <div class="row">
-      <select id="profiles"></select>
-      <button id="use" style="min-height:44px;padding:8px 14px;font-size:16px">Chọn</button>
-      <input id="newname" maxlength="32" placeholder="Tên tài xế mới">
-      <button id="create" style="min-height:44px;padding:8px 14px;font-size:16px">Tạo</button>
+  <section>
+    <div class="status lv-info" id="status" role="status" aria-live="assertive">
+      <div class="kind" id="kind">Đang khởi động</div>
+      <div class="instruction" id="message"></div>
+      <div class="progress" id="calib-wrap" hidden><i id="calib"></i></div>
     </div>
-    <div class="label" style="margin-top:12px">Sự kiện gần đây</div>
-    <ul id="events"></ul>
-  </section>
-  <footer id="foot">-</footer>
-</main>
-<script>
-const KIND = { ok: "AN TOÀN", calibrating: "ĐANG HIỆU CHUẨN", drowsy: "BUỒN NGỦ", distracted: "MẤT TẬP TRUNG",
-  microsleep: "NGỦ GẬT!", sleep: "NGỦ GẬT! DỪNG XE", no_face: "KHÔNG THẤY MẶT", degraded: "GIÁM SÁT KÉM", fault: "LỖI HỆ THỐNG" };
-const EVENT = { calibrated: "Hiệu chuẩn xong", calib_retry: "Hiệu chuẩn lại: ít thấy mặt", L2: "Nhắm mắt ≥ 2 s",
-  L3: "Nhắm mắt ≥ 3 s", unresponsive: "Không phản hồi ≥ 6 s", distraction: "Nhìn ra ngoài (chỉ ghi log)",
-  no_face: "Mất mặt > 10 s", face_back: "Thấy mặt lại", slow: "Xử lý chậm", fps_ok: "Tốc độ ổn định" };
-const $ = id => document.getElementById(id);
-let muted = false, history = [], lastSeq = -1;
 
-function pct(x) { return Math.max(0, Math.min(100, x * 100)) + "%"; }
+    <div class="card">
+      <h2>Chỉ số</h2>
+      <p class="sub">So với lúc hiệu chuẩn của chính tài xế. Vạch là ngưỡng cảnh báo.</p>
+      <div class="meters">
+        <div class="meter"><label><span>Nhắm mắt liên tục</span><span id="m-closed">—</span></label>
+          <div class="bar marked"><i id="b-closed"></i><b style="left:66.6%" title="2 s"></b></div></div>
+        <div class="meter"><label><span>Điểm buồn ngủ</span><span id="m-ema">—</span></label>
+          <div class="bar marked"><i id="b-ema"></i><b id="k-ema"></b></div></div>
+        <div class="meter"><label><span>Buồn ngủ trong 2 phút</span><span id="m-share">—</span></label>
+          <div class="bar marked"><i id="b-share"></i><b id="k-share"></b></div></div>
+      </div>
+      <canvas id="chart" width="900" height="150" aria-label="Điểm buồn ngủ 60 giây gần nhất"></canvas>
+      <p class="hint">Điểm buồn ngủ, 60 giây gần nhất. Nét đứt: ngưỡng.</p>
+    </div>
+  </section>
+
+  <section>
+    <div class="card">
+      <h2>Phản hồi của tài xế</h2>
+      <p class="sub">Giúp hệ thống hiểu bạn. Cảnh báo ngủ gật luôn kêu, kể cả khi tắt tiếng.</p>
+      <div class="grid-btn">
+        <button class="btn lg" id="b-ack">Đã hiểu</button>
+        <button class="btn lg ghost" id="b-mute">Tắt tiếng</button>
+        <button class="btn lg good" id="b-useful">Cảnh báo hữu ích</button>
+        <button class="btn lg danger" id="b-false">Báo sai</button>
+        <button class="btn ghost wide" id="b-recal">Hiệu chuẩn lại</button>
+      </div>
+      <div class="error" id="toast" style="color:var(--muted)"></div>
+    </div>
+
+    <div class="card">
+      <h2>Hồ sơ tài xế</h2>
+      <p class="sub">Mỗi người một hồ sơ. Đổi tài xế thì hệ thống hiệu chuẩn lại.</p>
+      <div class="field"><label for="profiles">Đang lái</label>
+        <div class="profile-row"><select id="profiles"></select><button class="btn ghost" id="b-use">Chọn</button></div></div>
+      <div class="field" style="margin-top:12px"><label for="newname">Tài xế mới</label>
+        <div class="profile-row"><input type="text" id="newname" maxlength="32" placeholder="Tên tài xế"><button class="btn ghost" id="b-create">Tạo</button></div></div>
+    </div>
+
+    <div class="card">
+      <h2>Sự kiện</h2>
+      <ul class="events" id="events"><li><span>—</span><span>Chưa có</span></li></ul>
+    </div>
+  </section>
+</main>
+
+<dialog class="confirm" id="dlg-recal">
+  <h2>Hiệu chuẩn lại?</h2>
+  <p class="sub">Chỉ hiệu chuẩn khi đang tỉnh táo: hiệu chuẩn lúc buồn ngủ sẽ làm hệ thống bỏ sót cơn buồn ngủ.</p>
+  <div class="actions"><button class="btn" id="dlg-ok">Hiệu chuẩn</button><button class="btn ghost" id="dlg-no">Huỷ</button></div>
+</dialog>
+
+<script>
+const KIND = { ok: 'An toàn', calibrating: 'Đang hiệu chuẩn', drowsy: 'Buồn ngủ', distracted: 'Mất tập trung',
+  microsleep: 'Ngủ gật!', sleep: 'Ngủ gật! Dừng xe', no_face: 'Không thấy mặt', degraded: 'Giám sát kém', fault: 'Lỗi hệ thống' };
+const LEVEL = { ok: 'lv-ok', calibrating: 'lv-info', drowsy: 'lv-warn', distracted: 'lv-warn', microsleep: 'lv-bad',
+  sleep: 'lv-bad', no_face: 'lv-info', degraded: 'lv-info', fault: 'lv-fault' };
+const STATE_VI = { BOOT: 'Khởi động', SELF_TEST: 'Tự kiểm tra', CALIBRATING: 'Hiệu chuẩn', MONITORING: 'Đang giám sát',
+  DEGRADED: 'Giám sát kém', FAULT: 'Lỗi' };
+const EVENT = { calibrated: 'Hiệu chuẩn xong', calib_retry: 'Hiệu chuẩn lại: ít thấy mặt', L2: 'Nhắm mắt ≥ 2 s',
+  L3: 'Nhắm mắt ≥ 3 s', unresponsive: 'Không phản hồi ≥ 6 s', distraction: 'Nhìn ra ngoài (chỉ ghi lại)',
+  no_face: 'Mất mặt > 10 s', face_back: 'Thấy mặt lại', slow: 'Xử lý chậm', fps_ok: 'Tốc độ ổn định' };
+const $ = id => document.getElementById(id);
+const LO = -6, HI = 8;
+let muted = false, history = [], lastSeq = -1, themeAuto = true;
+
+/* Theme: follow the OS, but force dark at night so the screen does not dazzle the driver (team lead, 2026-11-24). */
+function applyTheme() {
+  let forced = null;
+  try { forced = localStorage.getItem('wg-theme'); } catch (e) {}
+  const h = new Date().getHours(), night = h >= 18 || h < 6;
+  const t = forced || (night ? 'dark' : null);
+  if (t) document.documentElement.dataset.theme = t; else delete document.documentElement.dataset.theme;
+}
+$('b-theme').onclick = () => {
+  const dark = document.documentElement.dataset.theme === 'dark' ||
+    (!document.documentElement.dataset.theme && matchMedia('(prefers-color-scheme: dark)').matches);
+  try { localStorage.setItem('wg-theme', dark ? 'light' : 'dark'); } catch (e) {}
+  applyTheme(); draw();
+};
+applyTheme(); setInterval(applyTheme, 60000);
+
+const pct = x => Math.max(0, Math.min(100, x * 100)) + '%';
 function render(s) {
   if (s.seq === lastSeq) return; lastSeq = s.seq;
-  $("banner").className = s.led || "green";
-  $("kind").textContent = KIND[s.kind] || s.kind || "-";
-  $("message").textContent = s.message || "";
-  $("state").textContent = s.state; $("profile").textContent = "tài xế: " + (s.profile || "-");
-  muted = !!s.muted; $("mutechip").textContent = muted ? "đã tắt tiếng (trừ ngủ gật)" : "có tiếng";
-  $("mute").textContent = muted ? "Bật tiếng" : "Tắt tiếng"; $("mute").classList.toggle("on", muted);
-  const cal = s.state === "CALIBRATING"; $("calibbar").style.display = cal ? "block" : "none";
-  if (cal) $("calib").style.width = pct(s.calib_progress || 0);
-  $("face").textContent = s.face ? "Có" : "Không thấy";
-  $("closed").textContent = (s.closed_s ?? 0).toFixed(1) + " s"; $("closedbar").style.width = pct((s.closed_s || 0) / 3);
-  const lo = -6, hi = 8;
-  $("ema").textContent = s.ema == null ? "-" : (s.ema >= 0 ? "+" : "") + s.ema.toFixed(2);
-  $("emabar").style.width = s.ema == null ? "0%" : pct((s.ema - lo) / (hi - lo));
-  $("emamark").style.left = pct(((s.delta ?? 2) - lo) / (hi - lo));
-  $("share").textContent = s.l1_share == null ? "-" : Math.round(s.l1_share * 100) + "%";
-  $("sharebar").style.width = pct(s.l1_share || 0); $("sharemark").style.left = pct(s.l1_threshold || 0.3);
-  $("foot").textContent = `${s.fps ?? "-"} khung/s · ${s.ms ?? "-"} ms/khung · ${s.wall || ""}`;
+  $('status').className = 'status ' + (LEVEL[s.kind] || 'lv-info');
+  $('kind').textContent = KIND[s.kind] || s.kind || '—';
+  $('message').textContent = s.message || '';
+  $('p-state').textContent = STATE_VI[s.state] || s.state || '—';
+  $('p-state').className = 'pill ' + (s.state === 'MONITORING' ? 'on' : s.state === 'FAULT' ? 'off' : 'warn');
+  $('p-fps').textContent = (s.fps ?? '—') + ' fps';
+  $('p-face').textContent = s.face ? 'Thấy mặt' : 'Không thấy mặt';
+  $('p-face').className = 'pill ' + (s.face ? 'on' : 'off');
+  muted = !!s.muted;
+  $('p-sound').textContent = muted ? 'Đã tắt tiếng' : 'Có tiếng'; $('p-sound').className = 'pill ' + (muted ? 'warn' : 'on');
+  $('b-mute').textContent = muted ? 'Bật tiếng' : 'Tắt tiếng'; $('b-mute').classList.toggle('on', muted);
+  $('p-profile').textContent = 'Tài xế: ' + (s.profile || '—');
+  const cal = s.state === 'CALIBRATING'; $('calib-wrap').hidden = !cal;
+  if (cal) $('calib').style.width = pct(s.calib_progress || 0);
+  $('m-closed').textContent = (s.closed_s ?? 0).toFixed(1) + ' s'; $('b-closed').style.width = pct((s.closed_s || 0) / 3);
+  $('m-ema').textContent = s.ema == null ? '—' : (s.ema >= 0 ? '+' : '') + s.ema.toFixed(2);
+  $('b-ema').style.width = s.ema == null ? '0' : pct((s.ema - LO) / (HI - LO));
+  $('k-ema').style.left = pct(((s.delta ?? 2) - LO) / (HI - LO));
+  $('m-share').textContent = s.l1_share == null ? '—' : Math.round(s.l1_share * 100) + '%';
+  $('b-share').style.width = pct(s.l1_share || 0); $('k-share').style.left = pct(s.l1_threshold || 0.3);
   if (s.t != null) { history.push([s.t, s.ema]); while (history.length && history[0][0] < s.t - 60) history.shift(); }
   draw(s.delta ?? 2);
 }
-function draw(delta) {
-  const c = $("chart"), g = c.getContext("2d"), W = c.width, H = c.height, lo = -6, hi = 8;
+function cssVar(n) { return getComputedStyle(document.documentElement).getPropertyValue(n).trim(); }
+function draw(delta = 2) {
+  const c = $('chart'), g = c.getContext('2d'), W = c.width, H = c.height;
   g.clearRect(0, 0, W, H);
-  const y = v => H - (Math.max(lo, Math.min(hi, v)) - lo) / (hi - lo) * H;
-  g.strokeStyle = "#d69e2e"; g.setLineDash([6, 6]); g.beginPath(); g.moveTo(0, y(delta)); g.lineTo(W, y(delta)); g.stroke(); g.setLineDash([]);
+  const y = v => H - (Math.max(LO, Math.min(HI, v)) - LO) / (HI - LO) * H;
+  g.strokeStyle = cssVar('--border'); g.lineWidth = 1; g.strokeRect(0.5, 0.5, W - 1, H - 1);
+  g.strokeStyle = cssVar('--warn'); g.setLineDash([6, 6]); g.beginPath(); g.moveTo(0, y(delta)); g.lineTo(W, y(delta)); g.stroke(); g.setLineDash([]);
   if (history.length < 2) return;
   const t1 = history[history.length - 1][0], x = t => W - (t1 - t) / 60 * W;
-  g.strokeStyle = "#63b3ed"; g.lineWidth = 2; g.beginPath(); let pen = false;
+  g.strokeStyle = cssVar('--accent'); g.lineWidth = 2.5; g.beginPath(); let pen = false;
   for (const [t, v] of history) { if (v == null) { pen = false; continue; } if (!pen) { g.moveTo(x(t), y(v)); pen = true; } else g.lineTo(x(t), y(v)); }
   g.stroke();
 }
 function events(list) {
-  $("events").innerHTML = "";
-  for (const e of (list || []).slice().reverse()) {
-    const li = document.createElement("li");
-    li.textContent = `${e.t.toFixed(0)} s: ` + (e.event.startsWith("L1:") ? `Buồn ngủ (cấu hình ${e.event.slice(3)})` : (EVENT[e.event] || e.event));
-    $("events").appendChild(li);
-  }
+  const items = (list || []).slice().reverse().map(e => {
+    const what = e.event.startsWith('L1:') ? `Buồn ngủ (cấu hình ${e.event.slice(3)})` : (EVENT[e.event] || e.event);
+    return `<li><span>${e.t.toFixed(0)} s</span><span>${what}</span></li>`;
+  });
+  $('events').innerHTML = items.length ? items.join('') : '<li><span>—</span><span>Chưa có</span></li>';
 }
 async function act(body, okText) {
   try {
-    const r = await fetch("/api/action", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-    const j = await r.json(); $("toast").textContent = j.ok ? okText : ("Lỗi: " + j.error);
-  } catch (e) { $("toast").textContent = "Không gửi được: mất kết nối"; }
-  setTimeout(() => $("toast").textContent = "", 3000);
+    const r = await fetch('api/action', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const j = await r.json(); $('toast').textContent = j.ok ? okText : ('Lỗi: ' + j.error);
+    $('toast').style.color = j.ok ? 'var(--muted)' : 'var(--bad)';
+  } catch (e) { $('toast').textContent = 'Không gửi được: mất kết nối'; $('toast').style.color = 'var(--bad)'; }
+  setTimeout(() => $('toast').textContent = '', 3000);
 }
 async function loadProfiles() {
   try {
-    const j = await (await fetch("/api/profiles")).json(); const sel = $("profiles"); sel.innerHTML = "";
-    for (const n of j.profiles) { const o = document.createElement("option"); o.value = o.textContent = n; if (n === j.active) o.selected = true; sel.appendChild(o); }
+    const j = await (await fetch('api/profiles')).json(); const sel = $('profiles'); sel.innerHTML = '';
+    for (const n of j.profiles) { const o = document.createElement('option'); o.value = o.textContent = n; if (n === j.active) o.selected = true; sel.appendChild(o); }
   } catch (e) {}
 }
-$("ack").onclick = () => act({ action: "acknowledge" }, "Đã ghi nhận");
-$("useful").onclick = () => act({ action: "feedback", value: "useful" }, "Cảm ơn: cảnh báo hữu ích");
-$("false").onclick = () => act({ action: "feedback", value: "false_alarm" }, "Đã ghi nhận báo sai");
-$("mute").onclick = () => act({ action: muted ? "unmute" : "mute" }, muted ? "Đã bật tiếng" : "Đã tắt tiếng (ngủ gật vẫn kêu)");
-$("recal").onclick = () => { if (confirm("Chỉ hiệu chuẩn khi đang TỈNH TÁO. Tiếp tục?")) act({ action: "recalibrate" }, "Bắt đầu hiệu chuẩn lại"); };
-$("use").onclick = () => $("profiles").value && act({ action: "select_profile", name: $("profiles").value }, "Đã chọn hồ sơ");
-$("create").onclick = () => { const n = $("newname").value.trim(); if (n) act({ action: "select_profile", name: n }, "Đã tạo hồ sơ " + n).then(() => setTimeout(loadProfiles, 500)); };
+$('b-ack').onclick = () => act({ action: 'acknowledge' }, 'Đã ghi nhận');
+$('b-useful').onclick = () => act({ action: 'feedback', value: 'useful' }, 'Cảm ơn: cảnh báo hữu ích');
+$('b-false').onclick = () => act({ action: 'feedback', value: 'false_alarm' }, 'Đã ghi nhận báo sai');
+$('b-mute').onclick = () => act({ action: muted ? 'unmute' : 'mute' }, muted ? 'Đã bật tiếng' : 'Đã tắt tiếng (ngủ gật vẫn kêu)');
+$('b-recal').onclick = () => $('dlg-recal').showModal();
+$('dlg-no').onclick = () => $('dlg-recal').close();
+$('dlg-ok').onclick = () => { $('dlg-recal').close(); act({ action: 'recalibrate' }, 'Bắt đầu hiệu chuẩn lại'); };
+$('b-use').onclick = () => $('profiles').value && act({ action: 'select_profile', name: $('profiles').value }, 'Đã chọn hồ sơ');
+$('b-create').onclick = () => { const n = $('newname').value.trim(); if (n) act({ action: 'select_profile', name: n }, 'Đã tạo hồ sơ ' + n).then(() => setTimeout(loadProfiles, 500)); };
 
-fetch("/api/status").then(r => r.json()).then(s => { history = (s.history || []).map(h => [h[0], h[1]]); render(s); events(s.events); }).catch(() => {});
+fetch('api/status').then(r => r.json()).then(s => { history = (s.history || []).map(h => [h[0], h[1]]); render(s); events(s.events); }).catch(() => {});
 loadProfiles();
 let watchdog;
-function connect() {
-  const es = new EventSource("/api/stream");
-  es.onmessage = m => { $("conn").style.display = "none"; clearTimeout(watchdog); watchdog = setTimeout(() => $("conn").style.display = "block", 4000); render(JSON.parse(m.data)); };
-  es.onerror = () => { $("conn").style.display = "block"; };
-}
-connect();
-setInterval(() => fetch("/api/status").then(r => r.json()).then(s => events(s.events)).catch(() => {}), 2000);
+const es = new EventSource('api/stream');
+es.onmessage = m => { $('conn').hidden = true; clearTimeout(watchdog); watchdog = setTimeout(() => $('conn').hidden = false, 4000); render(JSON.parse(m.data)); };
+es.onerror = () => { $('conn').hidden = false; };
+setInterval(() => fetch('api/status').then(r => r.json()).then(s => events(s.events)).catch(() => {}), 2000);
 </script>
 </body>
 </html>

@@ -4,41 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Driver Distraction Detection · Thu dữ liệu</title>
+<link rel="stylesheet" href="ui.css">
 <style>
-  :root {
-    --bg: #faf9f5; --surface: #ffffff; --surface-2: #f0eee6; --border: #e8e6dc;
-    --text: #141413; --muted: #6b6a65; --accent: #d97757; --accent-strong: #c6613f;
-    --ok: #4f7a4f; --warn: #b5833a; --bad: #b5463a; --radius: 12px;
-    --serif: Georgia, "Times New Roman", serif;
-    --sans: -apple-system, BlinkMacSystemFont, system-ui, "Segoe UI", Roboto, sans-serif;
-  }
-  @media (prefers-color-scheme: dark) {
-    :root {
-      --bg: #1f1e1d; --surface: #2b2a28; --surface-2: #353431; --border: #3d3c39;
-      --text: #f5f4ee; --muted: #a6a49b; --accent: #d97757; --accent-strong: #e08a6c;
-      --ok: #7fae7f; --warn: #d9a75a; --bad: #e07a6e;
-    }
-  }
-  * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.5 var(--sans); }
-  header { display: flex; align-items: center; justify-content: space-between; gap: 12px;
-           padding: 14px 20px; border-bottom: 1px solid var(--border); }
-  header h1 { margin: 0; font: 600 20px var(--serif); letter-spacing: -0.01em; }
-  header h1 span { color: var(--accent); }
-  header h1 small { font: 400 15px var(--sans); color: var(--muted); }
-  .pills { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
-  .pill { font-size: 12px; padding: 3px 10px; border-radius: 999px; background: var(--surface-2); color: var(--muted); }
-  .pill.on { color: var(--ok); } .pill.off { color: var(--bad); } .pill.warn { color: var(--warn); }
-  .off-btn { font: 600 12px var(--sans); padding: 3px 10px; border-radius: 999px; border: 1px solid var(--border);
-             background: transparent; color: var(--bad); cursor: pointer; }
-  .off-btn:disabled { opacity: .45; cursor: not-allowed; }
-  .banner { padding: 10px 20px; font-weight: 600; border-bottom: 1px solid var(--border); }
-  .banner.bad { background: var(--bad); color: #fff; }
-  .banner.warn { background: var(--surface-2); color: var(--warn); }
-  dialog.confirm { max-width: 420px; border: 1px solid var(--border); border-radius: var(--radius);
-                   background: var(--surface); color: var(--text); padding: 22px; }
-  dialog.confirm::backdrop { background: rgba(20, 20, 19, .45); }
-  dialog.confirm h2 { margin: 0 0 8px; font: 600 20px var(--serif); }
   .off-screen { position: fixed; inset: 0; z-index: 10; display: grid; place-content: center; gap: 8px; padding: 24px;
                 text-align: center; background: var(--bg); }
   .off-screen h2 { margin: 0; font: 600 26px var(--serif); }
@@ -52,44 +19,13 @@
   main { max-width: 1100px; margin: 0 auto; padding: 20px 16px 48px; display: grid; gap: 20px;
          grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); align-items: start; }
   @media (max-width: 820px) { main { grid-template-columns: 1fr; } }
-  .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 20px; }
-  .card h2 { margin: 0 0 4px; font: 600 22px var(--serif); }
-  .card .sub { color: var(--muted); margin: 0 0 16px; font-size: 14px; }
   .preview img { width: 100%; height: auto; display: block; border-radius: 8px; background: #000; aspect-ratio: 4 / 3; }
   .meters { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 14px; }
-  .meter label { font-size: 12px; color: var(--muted); display: flex; justify-content: space-between; }
-  .bar { height: 8px; background: var(--surface-2); border-radius: 999px; overflow: hidden; margin-top: 4px; }
-  .bar > i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .2s; }
   form { display: grid; gap: 14px; }
   .row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
   @media (max-width: 480px) { .row { grid-template-columns: 1fr; } }
-  .field label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 4px; }
-  input[type=text], input[type=number], select, textarea {
-    width: 100%; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px;
-    background: var(--bg); color: var(--text); font: inherit; }
-  input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
-  .hint { font-size: 12px; color: var(--muted); margin-top: 4px; }
-  .seg { display: flex; background: var(--surface-2); border-radius: 8px; padding: 3px; }
-  .seg button { flex: 1; border: 0; background: transparent; padding: 8px; border-radius: 6px; color: var(--muted); font: inherit; cursor: pointer; }
-  .seg button.active { background: var(--surface); color: var(--text); box-shadow: 0 1px 2px rgba(0,0,0,.08); }
-  .check { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; }
-  .check input { margin-top: 3px; accent-color: var(--accent); }
-  .btn { border: 0; border-radius: 8px; padding: 11px 16px; font: 600 15px var(--sans); cursor: pointer;
-         background: var(--accent); color: #fff; }
-  .btn:hover { background: var(--accent-strong); }
-  .btn.ghost { background: transparent; color: var(--text); border: 1px solid var(--border); }
-  .btn.ghost:hover { background: var(--surface-2); }
-  .btn.danger { background: transparent; color: var(--bad); border: 1px solid var(--border); }
-  .btn:disabled { opacity: .45; cursor: not-allowed; }
-  .actions { display: flex; gap: 8px; flex-wrap: wrap; }
-  .error { color: var(--bad); font-size: 14px; min-height: 1em; }
-  .instruction { font: 500 28px/1.3 var(--serif); margin: 6px 0 14px; }
-  .big { font: 600 56px var(--serif); font-variant-numeric: tabular-nums; color: var(--accent); line-height: 1; }
   .stage-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
-  .chip { display: inline-block; padding: 3px 10px; border-radius: 999px; background: var(--surface-2); font-size: 13px; }
   .chip.op { background: var(--accent); color: #fff; }
-  .progress { height: 6px; background: var(--surface-2); border-radius: 999px; overflow: hidden; margin: 14px 0; }
-  .progress > i { display: block; height: 100%; background: var(--accent); width: 0; }
   ol.stages { list-style: none; padding: 0; margin: 12px 0 0; display: grid; gap: 6px; }
   ol.stages li { display: flex; justify-content: space-between; padding: 8px 12px; border-radius: 8px; font-size: 14px; color: var(--muted); }
   ol.stages li.cur { background: var(--surface-2); color: var(--text); font-weight: 600; }
@@ -99,16 +35,7 @@
                    border-radius: 8px; font: inherit; cursor: pointer; text-align: left; }
   .labels button.active { border-color: var(--accent); background: var(--accent); color: #fff; }
   .labels kbd { font: 11px var(--sans); color: inherit; opacity: .6; margin-right: 6px; }
-  ul.checks { list-style: none; padding: 0; margin: 0 0 16px; display: grid; gap: 8px; }
-  ul.checks li { display: flex; justify-content: space-between; padding: 10px 12px; background: var(--surface-2); border-radius: 8px; }
-  .ok { color: var(--ok); } .bad { color: var(--bad); }
-  table { width: 100%; border-collapse: collapse; font-size: 14px; margin: 8px 0 16px; }
-  td { padding: 6px 0; border-bottom: 1px solid var(--border); } td:last-child { text-align: right; font-variant-numeric: tabular-nums; }
   section > .card + .card { margin-top: 20px; }
-  .card-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
-  .icon-btn { border: 1px solid var(--border); background: var(--bg); color: var(--muted); border-radius: 8px;
-              width: 36px; height: 36px; display: inline-grid; place-items: center; cursor: pointer; flex: none; }
-  .icon-btn:hover { color: var(--accent); border-color: var(--accent); }
   dialog.guide { width: min(1100px, calc(100% - 32px)); max-height: calc(100% - 48px); overflow: auto;
                  border: 1px solid var(--border); border-radius: var(--radius); padding: 20px;
                  background: var(--surface); color: var(--text); }
@@ -141,7 +68,6 @@
   .label-card b { display: block; font-weight: 600; font-size: 14px; }
   .label-card span { color: var(--muted); }
   .tag { font: 500 11px var(--sans); color: var(--accent); border: 1px solid var(--accent); border-radius: 999px; padding: 1px 7px; align-self: flex-start; }
-  [hidden] { display: none !important; }
 </style>
 </head>
 <body>

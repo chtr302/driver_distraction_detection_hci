@@ -25,7 +25,9 @@ def frame(t, kind="ok"):
 def test_page_is_self_contained(env):
     _, _, c = env
     html = c.get("/").get_data(as_text=True)
-    assert "<title>WakeGuard</title>" in html and "http://" not in html and "https://" not in html
+    assert "<title>WakeGuard" in html and "http://" not in html and "https://" not in html
+    css = c.get("/ui.css")
+    assert css.status_code == 200 and "--accent" in css.get_data(as_text=True)
 
 
 def test_status_reflects_published_frame(env):

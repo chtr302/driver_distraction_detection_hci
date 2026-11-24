@@ -24,15 +24,14 @@ from lab.collect.schema import LABELS, SPEC_VERSION, RowBuilder
 from lab.collect.script import SCRIPT_ID, ScriptRunner
 from lab.collect.video import VideoRecorder, find_encoder
 from lab.collect.writer import SessionWriter, SubjectRegistry
+from wakeguard import config as WC
+from wakeguard.calibration.quality import QualityWindow, passed
 from wakeguard.vision.capture import apply_color_mode, brightness
 from wakeguard.vision.face_types import BLENDSHAPE_NAMES, open_face_pipeline
 
-PRECHECK_S = 10.0
+PRECHECK_S = WC.QUALITY_WINDOW_S  # quality gates shared with the product's calibration (wakeguard/calibration)
 COUNTDOWN_S = 5.0
 REST_S = 10.0
-PRECHECK_MIN_FACE = 0.95
-PRECHECK_BRIGHTNESS = (40.0, 220.0)
-PRECHECK_MIN_FPS = 10.0
 PREVIEW_EVERY = 2
 # Recorded in meta.json only and unrecoverable later (no video), so the form has no silent default
 REQUIRED_CHOICES = {"lighting": ("indoor", "day", "dusk", "night_ir"), "location": ("car", "indoor"),
@@ -489,34 +488,20 @@ class Collector:
     def _begin_precheck(self) -> None:
         self.state = "precheck"
         self.precheck = None
-        self._pc = {"start_ns": None, "frames": 0, "faces": 0, "bright": []}
+        self._pc = QualityWindow()
 
     def _precheck_frame(self, t_ns: int, found: bool, bright: float) -> None:
-        pc = self._pc
-        pc["start_ns"] = pc["start_ns"] or t_ns
-        pc["frames"] += 1
-        pc["faces"] += int(found)
-        pc["bright"].append(bright)
-        elapsed = (t_ns - pc["start_ns"]) / 1e9
-        self._current = {"instruction": "Kiểm tra: ngồi đúng vị trí, nhìn thẳng", "remaining_s": max(0.0, PRECHECK_S - elapsed)}
-        if elapsed < PRECHECK_S:
+        checks = self._pc.add(t_ns / 1e9, found, bright)
+        self._current = {"instruction": "Kiểm tra: ngồi đúng vị trí, nhìn thẳng", "remaining_s": self._pc.remaining_s}
+        if checks is None:
             return
-        face = pc["faces"] / pc["frames"]
-        b = float(np.mean(pc["bright"]))
-        fps = pc["frames"] / elapsed
-        checks = [
-            {"name": "Thấy mặt", "value": f"{face:.0%}", "ok": face >= PRECHECK_MIN_FACE, "need": f">= {PRECHECK_MIN_FACE:.0%}"},
-            {"name": "Độ sáng", "value": f"{b:.0f}", "ok": PRECHECK_BRIGHTNESS[0] <= b <= PRECHECK_BRIGHTNESS[1],
-             "need": f"{PRECHECK_BRIGHTNESS[0]:.0f}–{PRECHECK_BRIGHTNESS[1]:.0f}"},
-            {"name": "FPS", "value": f"{fps:.1f}", "ok": fps >= PRECHECK_MIN_FPS, "need": f">= {PRECHECK_MIN_FPS:.0f}"},
-        ]
         p = self.power.latest
         if p["available"]:  # a sagging supply corrupts a whole session, so it blocks the start like a dark room does
             checks.append({"name": "Nguồn", "value": "đang yếu" if p["undervolt_now"] else "từng yếu" if p["undervolt_seen"] else "ổn",
                            "ok": not p["undervolt_now"], "need": "không yếu lúc này"})
         self.precheck = checks
         self.meta["precheck"] = {c["name"]: c["value"] for c in checks}
-        self.state = "ready" if all(c["ok"] for c in checks) else "precheck_failed"
+        self.state = "ready" if passed(checks) else "precheck_failed"
         self._current = {}
 
     # ---------- preview ----------

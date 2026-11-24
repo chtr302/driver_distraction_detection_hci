@@ -178,6 +178,11 @@ The browser also speaks the short action name in Vietnamese (full sentence stays
 ## 9. Quality gates
 **Pre-check (10 s, before the tool allows start):** face found ≥ 95% of frames, brightness within 40–220,
 FPS ≥ 10, and on the Pi no under-voltage at that moment. Failing any check shows a warning and blocks start.
+Since 2026-11-24 the window checks live in `wakeguard/calibration/quality.py` (thresholds in `wakeguard/config.py`
+QUALITY_*), shared with the product's calibration so recorded data and live use pass the same bar; the collector
+adds the power check. Same results as before (`tests/test_quality.py`). The page's look comes from the shared UI kit
+`wakeguard/web/static/ui.css`, served at `/ui.css`; computed styles of every element are identical to before in 4
+states, light and dark.
 
 **`validate_session.py` (run on a laptop before handing data over):**
 - Header matches section 5.1 exactly; 1513 columns.

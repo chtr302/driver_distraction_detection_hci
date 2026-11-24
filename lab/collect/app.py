@@ -29,6 +29,7 @@ from wakeguard.config import GPIO_BUZZER, PROJECT_ROOT
 from wakeguard.vision.face_types import FACE_BACKENDS
 
 PAGE = Path(__file__).with_name("templates") / "collect.html"
+UI_CSS = Path(__file__).resolve().parents[2] / "wakeguard/web/static/ui.css"  # UI kit shared with the product
 POWEROFF = ["/usr/bin/systemctl", "poweroff"]
 SESSION_RE = re.compile(r"^S\d+_\d{8}-\d{6}$")
 # Face video: only from the Pi's own password-protected AP (or this machine), never from a shared network
@@ -50,6 +51,11 @@ def _ok(fn, *args):
 @app.get("/")
 def index():
     return send_file(PAGE)
+
+
+@app.get("/ui.css")
+def ui_css():
+    return send_file(UI_CSS, mimetype="text/css")
 
 
 @app.get("/api/status")

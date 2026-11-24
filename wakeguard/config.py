@@ -93,3 +93,10 @@ LOG_DIR = PROJECT_ROOT / "logs"
 WEB_PORT = 5051
 PROFILE_DIR = PROJECT_ROOT / "profiles"   # one JSON per driver; git-ignored (personal data)
 DEFAULT_PROFILE = "Tài xế 1"
+
+# --- CAMERA QUALITY GATES (wakeguard/calibration/quality.py), shared by the data collector's pre-check and the
+# product's calibration, so recorded data and live use pass the same bar (decided 2026-11-24) ---
+QUALITY_WINDOW_S = 10.0
+QUALITY_MIN_FACE = 0.95
+QUALITY_BRIGHTNESS = (40.0, 220.0)   # mean gray level of the frame
+QUALITY_MIN_FPS = 10.0
