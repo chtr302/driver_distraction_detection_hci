@@ -88,3 +88,8 @@ HEALTH_FPS_WINDOW_S = 5.0
 
 # --- EVENT LOG (wakeguard/events/log.py): one JSONL file per trip, decisions only, no images ---
 LOG_DIR = PROJECT_ROOT / "logs"
+
+# --- WEB / PROFILES (wakeguard/web) ---
+WEB_PORT = 5051
+PROFILE_DIR = PROJECT_ROOT / "profiles"   # one JSON per driver; git-ignored (personal data)
+DEFAULT_PROFILE = "Tài xế 1"

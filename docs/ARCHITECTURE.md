@@ -29,7 +29,8 @@ wakeguard/
   io/                  patterns.py (one rhythm per layer), hal.py (Annunciator, GpioDriver, MockDriver);
                        esp32.py next; feedback.py = old 3-level HAL, MLP baseline only
   events/log.py        JSONL event log per trip in logs/ (decisions only, no images), trip summary
-  web/                 Flask + SSE dashboard (week 2)
+  web/                 server.py (Flask, SSE /api/stream, POST /api/action), state.py (Shared queue, Profiles),
+                       dashboard.html (self-contained, offline; status, score chart, 5 driver buttons, profiles)
   watchdog.py          (week 2)
 lab/
   training/  datasets/  camera/  demo/  collect/  kaggle/  baselines/mlp/

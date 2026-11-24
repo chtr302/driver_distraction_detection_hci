@@ -41,7 +41,8 @@ class EventLog:
             path = C.LOG_DIR / time.strftime("trip_%Y%m%d_%H%M%S.jsonl")
         self.path = Path(path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        self._f = open(self.path, "a", encoding="utf-8")
+        # line-buffered: each record reaches the OS at once, so a crash or power cut loses at most the current line
+        self._f = open(self.path, "a", encoding="utf-8", buffering=1)
         self._last_kind: str | None = None
         self._last_state: str | None = None
         self._last_t: float | None = None

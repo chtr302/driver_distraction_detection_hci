@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WakeGuard</title>
+<style>
+  :root {
+    --bg: #0f1115; --panel: #181b22; --line: #2a2f3a; --fg: #e8eaed; --muted: #9aa0aa;
+    --green: #1f9d55; --blue: #2b6cb0; --yellow: #d69e2e; --red: #c53030; --white: #cbd5e0;
+    --accent: #63b3ed;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 960px; margin: 0 auto; padding: 16px; display: grid; gap: 12px; }
+  #banner { border-radius: 12px; padding: 18px 20px; background: var(--green); transition: background .2s; }
+  #banner.blue { background: var(--blue); } #banner.yellow { background: var(--yellow); color: #111; }
+  #banner.red { background: var(--red); animation: pulse 0.8s infinite alternate; } #banner.white { background: var(--white); color: #111; }
+  @keyframes pulse { from { filter: brightness(1); } to { filter: brightness(1.35); } }
+  #kind { font-size: 34px; font-weight: 800; letter-spacing: .5px; }
+  #message { font-size: 20px; margin-top: 4px; min-height: 28px; }
+  #meta { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; font-size: 14px; }
+  .chip { padding: 2px 10px; border-radius: 999px; background: rgba(0,0,0,.25); }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px; }
+  .label { color: var(--muted); font-size: 13px; text-transform: uppercase; letter-spacing: .6px; }
+  .value { font-size: 28px; font-weight: 700; font-variant-numeric: tabular-nums; margin-top: 4px; }
+  .bar { position: relative; height: 14px; background: #0b0d11; border-radius: 7px; margin-top: 10px; overflow: hidden; }
+  .bar > i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--accent); width: 0; }
+  .bar > b { position: absolute; top: -2px; bottom: -2px; width: 3px; background: var(--yellow); }
+  canvas { width: 100%; height: 140px; display: block; }
+  .buttons { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+  button { font: inherit; font-size: 18px; font-weight: 700; padding: 16px 10px; border-radius: 10px; border: 1px solid var(--line);
+           background: #222733; color: var(--fg); cursor: pointer; min-height: 60px; }
+  button:active { transform: scale(.98); }
+  button.good { background: #1c3b2b; } button.bad { background: #3b1c1c; } button.on { outline: 2px solid var(--yellow); }
+  #events { font-size: 14px; color: var(--muted); max-height: 140px; overflow: auto; margin: 6px 0 0; padding-left: 18px; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 8px; }
+  select, input { font: inherit; font-size: 16px; padding: 10px; border-radius: 8px; border: 1px solid var(--line); background: #0b0d11; color: var(--fg); }
+  #conn { position: fixed; top: 0; left: 0; right: 0; padding: 8px; text-align: center; background: var(--red); font-weight: 700; display: none; z-index: 9; }
+  footer { color: var(--muted); font-size: 13px; text-align: center; }
+  #toast { min-height: 20px; color: var(--accent); font-size: 14px; }
+</style>
+</head>
+<body>
+<div id="conn">MẤT KẾT NỐI VỚI THIẾT BỊ: màn hình không còn cập nhật</div>
+<main>
+  <section id="banner">
+    <div id="kind">ĐANG KHỞI ĐỘNG</div>
+    <div id="message"></div>
+    <div id="meta"><span class="chip" id="state">BOOT</span><span class="chip" id="profile">tài xế: -</span><span class="chip" id="mutechip"></span></div>
+    <div class="bar" id="calibbar" style="display:none"><i id="calib"></i></div>
+  </section>
+
+  <section class="grid">
+    <div class="card"><div class="label">Khuôn mặt</div><div class="value" id="face">-</div></div>
+    <div class="card"><div class="label">Nhắm mắt liên tục</div><div class="value" id="closed">-</div>
+      <div class="bar"><i id="closedbar"></i><b style="left:66.6%"></b></div></div>
+    <div class="card"><div class="label">Điểm buồn ngủ (vạch = ngưỡng)</div><div class="value" id="ema">-</div>
+      <div class="bar"><i id="emabar"></i><b id="emamark"></b></div></div>
+    <div class="card"><div class="label">Buồn ngủ trong 2 phút</div><div class="value" id="share">-</div>
+      <div class="bar"><i id="sharebar"></i><b id="sharemark"></b></div></div>
+  </section>
+
+  <section class="card">
+    <div class="label">Điểm buồn ngủ, 60 giây gần nhất</div>
+    <canvas id="chart" width="900" height="140"></canvas>
+  </section>
+
+  <section class="buttons">
+    <button id="ack">Đã hiểu</button>
+    <button id="useful" class="good">Cảnh báo hữu ích</button>
+    <button id="false" class="bad">Báo sai</button>
+    <button id="mute">Tắt tiếng</button>
+    <button id="recal">Hiệu chuẩn lại</button>
+  </section>
+  <div id="toast"></div>
+
+  <section class="card">
+    <div class="label">Hồ sơ tài xế</div>
+    <div class="row">
+      <select id="profiles"></select>
+      <button id="use" style="min-height:44px;padding:8px 14px;font-size:16px">Chọn</button>
+      <input id="newname" maxlength="32" placeholder="Tên tài xế mới">
+      <button id="create" style="min-height:44px;padding:8px 14px;font-size:16px">Tạo</button>
+    </div>
+    <div class="label" style="margin-top:12px">Sự kiện gần đây</div>
+    <ul id="events"></ul>
+  </section>
+  <footer id="foot">-</footer>
+</main>
+<script>
+const KIND = { ok: "AN TOÀN", calibrating: "ĐANG HIỆU CHUẨN", drowsy: "BUỒN NGỦ", distracted: "MẤT TẬP TRUNG",
+  microsleep: "NGỦ GẬT!", sleep: "NGỦ GẬT! DỪNG XE", no_face: "KHÔNG THẤY MẶT", degraded: "GIÁM SÁT KÉM", fault: "LỖI HỆ THỐNG" };
+const EVENT = { calibrated: "Hiệu chuẩn xong", calib_retry: "Hiệu chuẩn lại: ít thấy mặt", L2: "Nhắm mắt ≥ 2 s",
+  L3: "Nhắm mắt ≥ 3 s", unresponsive: "Không phản hồi ≥ 6 s", distraction: "Nhìn ra ngoài (chỉ ghi log)",
+  no_face: "Mất mặt > 10 s", face_back: "Thấy mặt lại", slow: "Xử lý chậm", fps_ok: "Tốc độ ổn định" };
+const $ = id => document.getElementById(id);
+let muted = false, history = [], lastSeq = -1;
+
+function pct(x) { return Math.max(0, Math.min(100, x * 100)) + "%"; }
+function render(s) {
+  if (s.seq === lastSeq) return; lastSeq = s.seq;
+  $("banner").className = s.led || "green";
+  $("kind").textContent = KIND[s.kind] || s.kind || "-";
+  $("message").textContent = s.message || "";
+  $("state").textContent = s.state; $("profile").textContent = "tài xế: " + (s.profile || "-");
+  muted = !!s.muted; $("mutechip").textContent = muted ? "đã tắt tiếng (trừ ngủ gật)" : "có tiếng";
+  $("mute").textContent = muted ? "Bật tiếng" : "Tắt tiếng"; $("mute").classList.toggle("on", muted);
+  const cal = s.state === "CALIBRATING"; $("calibbar").style.display = cal ? "block" : "none";
+  if (cal) $("calib").style.width = pct(s.calib_progress || 0);
+  $("face").textContent = s.face ? "Có" : "Không thấy";
+  $("closed").textContent = (s.closed_s ?? 0).toFixed(1) + " s"; $("closedbar").style.width = pct((s.closed_s || 0) / 3);
+  const lo = -6, hi = 8;
+  $("ema").textContent = s.ema == null ? "-" : (s.ema >= 0 ? "+" : "") + s.ema.toFixed(2);
+  $("emabar").style.width = s.ema == null ? "0%" : pct((s.ema - lo) / (hi - lo));
+  $("emamark").style.left = pct(((s.delta ?? 2) - lo) / (hi - lo));
+  $("share").textContent = s.l1_share == null ? "-" : Math.round(s.l1_share * 100) + "%";
+  $("sharebar").style.width = pct(s.l1_share || 0); $("sharemark").style.left = pct(s.l1_threshold || 0.3);
+  $("foot").textContent = `${s.fps ?? "-"} khung/s · ${s.ms ?? "-"} ms/khung · ${s.wall || ""}`;
+  if (s.t != null) { history.push([s.t, s.ema]); while (history.length && history[0][0] < s.t - 60) history.shift(); }
+  draw(s.delta ?? 2);
+}
+function draw(delta) {
+  const c = $("chart"), g = c.getContext("2d"), W = c.width, H = c.height, lo = -6, hi = 8;
+  g.clearRect(0, 0, W, H);
+  const y = v => H - (Math.max(lo, Math.min(hi, v)) - lo) / (hi - lo) * H;
+  g.strokeStyle = "#d69e2e"; g.setLineDash([6, 6]); g.beginPath(); g.moveTo(0, y(delta)); g.lineTo(W, y(delta)); g.stroke(); g.setLineDash([]);
+  if (history.length < 2) return;
+  const t1 = history[history.length - 1][0], x = t => W - (t1 - t) / 60 * W;
+  g.strokeStyle = "#63b3ed"; g.lineWidth = 2; g.beginPath(); let pen = false;
+  for (const [t, v] of history) { if (v == null) { pen = false; continue; } if (!pen) { g.moveTo(x(t), y(v)); pen = true; } else g.lineTo(x(t), y(v)); }
+  g.stroke();
+}
+function events(list) {
+  $("events").innerHTML = "";
+  for (const e of (list || []).slice().reverse()) {
+    const li = document.createElement("li");
+    li.textContent = `${e.t.toFixed(0)} s: ` + (e.event.startsWith("L1:") ? `Buồn ngủ (cấu hình ${e.event.slice(3)})` : (EVENT[e.event] || e.event));
+    $("events").appendChild(li);
+  }
+}
+async function act(body, okText) {
+  try {
+    const r = await fetch("/api/action", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const j = await r.json(); $("toast").textContent = j.ok ? okText : ("Lỗi: " + j.error);
+  } catch (e) { $("toast").textContent = "Không gửi được: mất kết nối"; }
+  setTimeout(() => $("toast").textContent = "", 3000);
+}
+async function loadProfiles() {
+  try {
+    const j = await (await fetch("/api/profiles")).json(); const sel = $("profiles"); sel.innerHTML = "";
+    for (const n of j.profiles) { const o = document.createElement("option"); o.value = o.textContent = n; if (n === j.active) o.selected = true; sel.appendChild(o); }
+  } catch (e) {}
+}
+$("ack").onclick = () => act({ action: "acknowledge" }, "Đã ghi nhận");
+$("useful").onclick = () => act({ action: "feedback", value: "useful" }, "Cảm ơn: cảnh báo hữu ích");
+$("false").onclick = () => act({ action: "feedback", value: "false_alarm" }, "Đã ghi nhận báo sai");
+$("mute").onclick = () => act({ action: muted ? "unmute" : "mute" }, muted ? "Đã bật tiếng" : "Đã tắt tiếng (ngủ gật vẫn kêu)");
+$("recal").onclick = () => { if (confirm("Chỉ hiệu chuẩn khi đang TỈNH TÁO. Tiếp tục?")) act({ action: "recalibrate" }, "Bắt đầu hiệu chuẩn lại"); };
+$("use").onclick = () => $("profiles").value && act({ action: "select_profile", name: $("profiles").value }, "Đã chọn hồ sơ");
+$("create").onclick = () => { const n = $("newname").value.trim(); if (n) act({ action: "select_profile", name: n }, "Đã tạo hồ sơ " + n).then(() => setTimeout(loadProfiles, 500)); };
+
+fetch("/api/status").then(r => r.json()).then(s => { history = (s.history || []).map(h => [h[0], h[1]]); render(s); events(s.events); }).catch(() => {});
+loadProfiles();
+let watchdog;
+function connect() {
+  const es = new EventSource("/api/stream");
+  es.onmessage = m => { $("conn").style.display = "none"; clearTimeout(watchdog); watchdog = setTimeout(() => $("conn").style.display = "block", 4000); render(JSON.parse(m.data)); };
+  es.onerror = () => { $("conn").style.display = "block"; };
+}
+connect();
+setInterval(() => fetch("/api/status").then(r => r.json()).then(s => events(s.events)).catch(() => {}), 2000);
+</script>
+</body>
+</html>

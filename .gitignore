@@ -29,3 +29,6 @@ kernel-metadata.json
 
 # Trip event logs (wakeguard/events)
 logs/
+
+# Driver profiles (wakeguard/web/state.Profiles): personal data
+profiles/
