@@ -85,3 +85,6 @@ NO_FACE_BEEP_EVERY_S = 300.0
 CAMERA_STALL_S = 2.0         # no frame this long -> FAULT
 MIN_FPS = 8.0                # processed fps over HEALTH_FPS_WINDOW_S below this -> DEGRADED
 HEALTH_FPS_WINDOW_S = 5.0
+
+# --- EVENT LOG (wakeguard/events/log.py): one JSONL file per trip, decisions only, no images ---
+LOG_DIR = PROJECT_ROOT / "logs"

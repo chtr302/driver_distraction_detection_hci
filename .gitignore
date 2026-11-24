@@ -26,3 +26,6 @@ runs/
 
 # Kaggle kernel metadata holds the Kaggle username
 kernel-metadata.json
+
+# Trip event logs (wakeguard/events)
+logs/

@@ -28,11 +28,19 @@ wakeguard/
   learning/bandit.py   Thompson sampling over L1 arms (week 3)
   io/                  patterns.py (one rhythm per layer), hal.py (Annunciator, GpioDriver, MockDriver);
                        esp32.py next; feedback.py = old 3-level HAL, MLP baseline only
-  events/log.py        JSONL event log, trip summary (week 2)
+  events/log.py        JSONL event log per trip in logs/ (decisions only, no images), trip summary
   web/                 Flask + SSE dashboard (week 2)
   watchdog.py          (week 2)
 lab/
-  training/  datasets/  eval/ (alert_eval/, run_video.py)  camera/  demo/  collect/  kaggle/  baselines/mlp/
+  training/  datasets/  camera/  demo/  collect/  kaggle/  baselines/mlp/
+  eval/      alert_eval/ (rule design), replay.py (rules on out-of-fold scores), replay_video.py (whole engine on
+             videos, frozen fixtures + golden outputs), run_video.py (model only, for the benchmark), gaze_eval.py
+
+## Regression
+`python3 -m pytest tests` runs unit tests, the runtime boundary test and, when fixtures exist in runs/regression
+(git-ignored: they come from recordings of people), the whole engine on frozen face inputs against golden outputs.
+Make fixtures: `python lab/eval/replay_video.py <videos> --save-inputs runs/regression`. Regenerate golden files only
+for a change meant to alter outputs, and say so in the commit.
 ```
 
 ## Per-frame flow (12 fps)

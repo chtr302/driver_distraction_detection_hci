@@ -18,6 +18,7 @@ import time
 import numpy as np
 
 from wakeguard import config as C
+from wakeguard.events.log import EventLog
 from wakeguard.io.hal import Annunciator
 from wakeguard.monitor import FrameOut, Monitor
 from wakeguard.vision.capture import apply_color_mode, open_source
@@ -52,6 +53,9 @@ def main() -> None:
     now = lambda: time.monotonic() - t0  # noqa: E731
     out = Annunciator()
     out.start(clock=now)
+    log = EventLog(source=a.video or a.backend, active_arm=mon.rules.drowsy.active)
+    if a.mute:
+        log.user(0.0, "mute")
 
     cam.start()
     first = None
@@ -64,6 +68,7 @@ def main() -> None:
           flush=True)
 
     next_t, last_frame_t, last_print = now(), now(), -1.0
+    stalled = False
     times: list[float] = []
     cv2 = None
     if a.show:
@@ -77,11 +82,17 @@ def main() -> None:
                     mon.sm.camera_stall(t)
                     cmd = mon.rules.arbiter.step(t, mon.sm.state)
                     out.update(t, cmd, a.mute)
+                    if not stalled:
+                        log.record(t, "fault", reason="camera stalled", message=cmd.message)
+                        stalled = True
                     if t - last_print >= 1.0:
                         print(f"[{t:7.1f}s] FAULT: {cmd.message}", flush=True)
                         last_print = t
                 continue
             last_frame_t = t
+            if stalled:
+                log.record(t, "fault_end", reason="camera back")
+                stalled = False
             mon.sm.camera_back(t)
             if t < next_t:
                 continue
@@ -93,6 +104,7 @@ def main() -> None:
             out.update(t, o.command, a.mute)
             ms = (time.perf_counter() - p0) * 1000
             times.append(ms)
+            log.frame(o, ms)
             if t - last_print >= 1.0 or o.onsets:
                 print(status_line(o, mon.rules.health.fps, float(np.median(times[-24:]))), flush=True)
                 last_print = t
@@ -108,12 +120,15 @@ def main() -> None:
                     break
                 if key == ord("r"):
                     mon.recalibrate(t)
+                    log.user(t, "recalibrate")
     except KeyboardInterrupt:
         pass
     finally:
         cam.stop()
         face.close()
         out.close()
+        summary = log.close()
+        print(f"event log: {log.path}  summary: {summary}", flush=True)
         if times:
             print(f"processed {len(times)} frames, median {np.median(times):.1f} ms, p95 {np.percentile(times, 95):.1f} ms;"
                   f" transitions {mon.sm.history}", flush=True)
