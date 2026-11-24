@@ -152,8 +152,34 @@ Gaze from the `eyeLook*` blendshapes, relative to calibration, added to head pos
 - Conclusion: blendshape gaze adds no information here. Not tried: gaze from the iris landmarks (468-477, present in
   the processed CSVs but not in the cache). Distraction stays silent (option E).
 
+### Distraction: what the references say (research 2026-11-24)
+- **Reference rate.** Mulhall et al., *Human Factors* 66(9), 2023 (DOI 10.1177/00187208231194543): 20 drivers,
+  168.8 h of naturalistic driving with an automotive DSM. Euro NCAP long glances away (>= 3 s): **0.89 events/h**
+  (per driver 0.07-4.55/h); VATS 0.21/h. Kuo et al., DDI 2024, trucks (~31,000 h): 0.96/h. So even a perfect
+  detector alerts about once an hour; our head rule's 19/h on SUST is ~20x that, most of it is rule noise.
+- **Euro NCAP Driver Engagement v1.1, 1.2.1-1.2.2; SD-202 v1.2.** Long distraction = one gaze away 3-4 s (declared
+  by the maker). Gaze locations include **driving tasks too: rear-view and side mirrors, instrument cluster**; the
+  maker may use other inputs to judge whether a glance fits the situation, documented in the dossier. VATS = 10 s
+  accumulated away in 30 s, reset by >= 2 s on the road. Warning tests are driven at 20-80 km/h. A reviewed system
+  moves its threshold from 3.5 s to 6 s at low speed (scoping review, Transportation Research Part F, 2026).
+- **Eyes, not only the head.** In Mulhall 2023 "lizard" glances (eyes move, head still) were more frequent than
+  "owl" glances (head moves): a head-only rule misses much of the distraction.
+- **Why option C failed.** MediaPipe states that its iris tracking does not infer where a person looks; the
+  `eyeLook*` blendshapes are made for expression and animation. Gaze needs an appearance-based model:
+  L2CS-Net (ResNet-50, 23.9 M params, 16.5 GFLOPs, ~10 deg on Gaze360) is too heavy for the Pi 4;
+  MobileGaze (yakhyo/gaze-estimation, MIT, MobileNetV2 / MobileOne, ONNX; an INT8 ONNX build is published by Arm)
+  is the candidate. Unknowns: accuracy on our IR gray frames (trained on RGB Gaze360), Pi 4 latency. A 3 s rule
+  needs gaze at 3-4 fps only, not 12.
+- **Labelled data.** DMD (Vicomtech, github.com/Vicomtech/DMD-Driver-Monitoring-Dataset): real car, gaze zones,
+  distraction actions, head pose, drowsiness; free for academic use through a download form. 2026 revision: RGB
+  only (IR and depth removed), 14 subjects unrestricted. It would give the true false and true alert rates.
+
+Next (team lead to decide): register for DMD; measure the head rule on its gaze labels; then MobileGaze on DMD and
+on the Pi. Distraction stays silent until then.
+
 ## Open questions
-- Distraction false alerts in real cars (SUST <= 19/h): iris-based gaze and/or in-car labels before it may sound.
+- Distraction false alerts in real cars (SUST <= 19/h, reference 0.89/h): DMD labels, then MobileGaze, before it
+  may sound.
 - Whether distraction may be muted (implemented: no).
 - Team lead sign-off on the proposed rule.
 - Exact beep patterns for L1/L2/L3 on the existing buzzer (they must sound different).
