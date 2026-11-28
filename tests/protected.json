@@ -1,0 +1,72 @@
+{
+ "files": {
+  "wakeguard/rules/closure.py": "20ac5e2949a8f3e45585dd7552bc809a492590b54b387798ef43ed141d323bb5",
+  "wakeguard/rules/microsleep.py": "ceca9d04711e35971c796d725aa53d24088131e5bef44cf32bec9e44886357e0",
+  "wakeguard/rules/arbiter.py": "7e7f2349a40e8b809abc3f5f3914585ec99efbb6bef4b144559870bc5001d054",
+  "wakeguard/rules/health.py": "9ebb1d1b1e655d6c37fdaca1f6caa4fcd01ba2bd08569137c098678ebfde0d86",
+  "wakeguard/state_machine.py": "d90a9c6e98f7514dba9ec9f4da145d5e0160d76857c0f6bb6786da953e4e0d07",
+  "wakeguard/io/patterns.py": "572d1257315ebdd521ea635105c39b5eddea42bfdd519e22fd866016be7d8e60",
+  "wakeguard/model/gru_alarm.py": "8f30983f86e203eb5ebc222e8ec56dbd16335b2d9fff93c94574db5286be4567",
+  "models/eye_gru_v3/eye_gru_v3_m0.onnx": "5f6793c6b95e09306052b62cb8beb6ed7ba47638e807661ba1a136bfdeac6904",
+  "models/eye_gru_v3/eye_gru_v3_m1.onnx": "75dcfd97ccf77d32bce13691f100318ddffaff8aeea8456d2508375ab13a5313",
+  "models/eye_gru_v3/eye_gru_v3_m2.onnx": "2562e1e1fc0ea43cf89695676b0b2d328915fb9d0cccf3755e76e535ee7e7d7d",
+  "models/eye_gru_v3/rule.json": "18a55be0b7c44cf4fb5ac82ebfa7f6b614556e476594f5e2c07ce35ec84331e7",
+  "models/face_onnx/face_detector.onnx": "9b5bba13aa4d020ec1b12839d9b463ca14debe1b6ce9d1b6b66c43826619acb9",
+  "models/face_onnx/face_landmarks_detector.onnx": "e1d9ce12dd2ea968608e0b5e944c019486f98227f5a280cfe05356873b4be3a2",
+  "models/face_onnx/face_blendshapes.onnx": "77194b8a997b89a2d46fdbe2fe954767357df78917d921124890fc890dabf826",
+  "tests/test_rules.py": "6834cffecab3dcf8c83cf2ca21d7c77439f006037c5bd392d5c6f3ae7e50041a",
+  "tests/test_io.py": "008aa3d24d70cced4a1e55916fe6e31a3be3b0d42dd04d7ce7cab3c75951d099",
+  "tests/test_quality.py": "b8106ce638cd9964aba9857b5a0fdf4a5ad6f7f861eece96547610a518525a7b",
+  "tests/test_runtime_boundary.py": "a214fe4d2e2fc2f90e8a7e3d6c155139f5895b2d0f2b838f521b09e46f77b444",
+  "tests/test_regression.py": "dc8b40707c903adb7c311acdb0edb3303b3697ef56fa4c8d473a5e76b37201fe",
+  "tests/test_protected.py": "62f5ca2518c42d70917b37330cade67174ea19d6f8a70919b244006d99656556",
+  "dev/protect.py": "9a65d4faf164f18e4d42c1c96c0db554b99248fd56cf248b40b3c333e8c616e0",
+  "dev/hooks/pre-commit": "f00393d1dd1a15be9cb484a7bf3a32cd592daeddd906bbc7bb2bfd8617cc5342"
+ },
+ "settings": {
+  "FPS": 12,
+  "CALIB_S": 30.0,
+  "CALIB_MIN_FACE": 0.5,
+  "CLOSURE_BLINK_DELTA": 0.3,
+  "CLOSURE_EAR_RATIO": 0.7,
+  "POP_BASE_BLINK": [
+   0.147,
+   0.124
+  ],
+  "POP_BASE_EAR": [
+   0.311,
+   0.303
+  ],
+  "L1_BOUNDS": {
+   "window_s": [
+    60.0,
+    120.0
+   ],
+   "delta": [
+    2.0,
+    3.0
+   ],
+   "share": [
+    0.1,
+    0.5
+   ]
+  },
+  "L2_CLOSED_S": 2.0,
+  "L2_OPEN_CLEAR_S": 1.0,
+  "L3_CLOSED_S": 3.0,
+  "L3_OPEN_CLEAR_S": 2.0,
+  "L3_UNRESPONSIVE_S": 6.0,
+  "DISTRACTION_ALERTS": false,
+  "NO_FACE_S": 10.0,
+  "CAMERA_STALL_S": 2.0,
+  "MIN_FPS": 8.0,
+  "HEALTH_FPS_WINDOW_S": 5.0,
+  "QUALITY_WINDOW_S": 10.0,
+  "QUALITY_MIN_FACE": 0.95,
+  "QUALITY_BRIGHTNESS": [
+   40.0,
+   220.0
+  ],
+  "QUALITY_MIN_FPS": 10.0
+ }
+}

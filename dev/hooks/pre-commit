@@ -1,0 +1,14 @@
+#!/bin/sh
+# WakeGuard pre-commit: the whole test suite, golden fixtures required, before every commit in every worktree.
+# Install once per clone: sh dev/install-hooks.sh   (git worktrees share the hooks of the main clone).
+# Golden fixtures are read from the MAIN clone's runs/regression, so worktrees without them are still checked.
+set -e
+common=$(git rev-parse --path-format=absolute --git-common-dir)
+main_root=$(dirname "$common")
+top=$(git rev-parse --show-toplevel)
+cd "$top"
+echo "pre-commit: tests (golden fixtures from $main_root/runs/regression)"
+if ! REQUIRE_GOLDEN=1 WAKEGUARD_GOLDEN_DIR="$main_root/runs/regression" python3 -m pytest -q -x tests; then
+  echo "pre-commit: tests failed, commit blocked" >&2
+  exit 1
+fi
