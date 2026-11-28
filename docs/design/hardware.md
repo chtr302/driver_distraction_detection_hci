@@ -6,6 +6,8 @@ last-reviewed: 2026-10-18
 
 ## Scope
 Raspberry Pi 4, OV5647 camera + 2 IR lamps, LED/buzzer GPIO (`wakeguard/config.py`, active-low), ESP32 powering the IR lamps (decided 2026-11-06). The vibration motors are dropped with no replacement: alerts are the LED and the buzzer only. Under study: how the Pi talks to the ESP32, and where the lamp current comes from.
+- Buzzer: **active** buzzer (team lead, 2026-11-28): on/off only, no volume or pitch control. Alert levels are told
+  apart by rhythm alone (`wakeguard/io/patterns.py`); the app has no volume setting.
 - Screen on the Pi for the driver's feedback buttons ("Hữu ích" / "Báo sai"), being designed (2026-11-06). Model and connection not chosen.
 - Risk: 2 lamps x 3 W is ~1.8 A at 3.3 V, above what a typical ESP32 board's 3.3 V regulator supplies (~1 A, board not checked). Safer: lamp current from a separate 5 V buck, ESP32 only switches/dims it through a MOSFET. Lamp current not measured.
 

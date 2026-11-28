@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>WakeGuard: một khung hình đi qua hệ thống</title>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500;600&family=Noto+Serif:ital@0;1&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --color-paper:   #f5f5f5;
+      --color-ink:     #2d3142;
+      --color-muted:   #4f5d75;
+      --color-accent:  #bf4520;
+      --font-sans:     'Geist', system-ui, sans-serif;
+      --font-serif:    'Instrument Serif', 'Noto Serif', serif;
+      --font-mono:     'Geist Mono', ui-monospace, monospace;
+    }
+    body { font-family: var(--font-sans); background: var(--color-paper); color: var(--color-ink); min-height: 100vh;
+           display: flex; align-items: center; justify-content: center; padding: 3rem 2rem; }
+    .frame { max-width: 1200px; width: 100%; }
+    .diagram-container { width: 100%; overflow-x: auto; }
+    .eyebrow { font-family: var(--font-mono); font-size: 0.66rem; font-weight: 500; letter-spacing: 0.18em;
+               text-transform: uppercase; color: var(--color-muted); margin-bottom: 0.5rem; }
+    h1 { font-family: var(--font-serif); font-size: clamp(1.5rem, 2.4vw + 0.75rem, 2rem); font-weight: 400;
+         letter-spacing: -0.02em; line-height: 1.15; color: var(--color-ink); margin-bottom: 1.5rem; }
+    svg { width: 100%; min-width: 1100px; display: block; }
+    @media print { .diagram-container { overflow-x: visible; } svg { min-width: 0; } }
+  </style>
+</head>
+<body>
+  <div class="frame">
+    <p class="eyebrow">Architecture · WakeGuard</p>
+    <h1>Một khung hình đi qua hệ thống</h1>
+
+    <div class="diagram-container">
+      <svg viewBox="0 0 1100 456" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="wakeguard-overview-title wakeguard-overview-desc">
+        <title id="wakeguard-overview-title">WakeGuard: một khung hình đi qua hệ thống</title>
+        <desc id="wakeguard-overview-desc">Mỗi khung hình từ camera được đổi thành 13 số về mắt và đầu; mô hình GRU cho điểm buồn ngủ, ba luật cảnh báo đọc điểm đó cùng độ nhắm mắt và việc có thấy mặt, trọng tài chọn một lệnh duy nhất cho đèn, còi và màn hình, và nút bấm của tài xế quay về trọng tài.</desc>
+        <defs>
+          <marker id="arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#4f5d75"/></marker>
+          <marker id="arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#bf4520"/></marker>
+          <marker id="arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#2e5aa8"/></marker>
+        </defs>
+
+        <rect width="100%" height="100%" fill="#f5f5f5"/>
+
+        <!-- zone: alert rules -->
+        <rect x="552" y="48" width="168" height="328" rx="8" fill="rgba(45,49,66,0.02)" stroke="rgba(45,49,66,0.10)" stroke-width="0.8"/>
+        <rect x="592" y="52" width="88" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="636" y="61" fill="#5a6580" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.14em">LUẬT CẢNH BÁO</text>
+
+        <!-- arrows (drawn before nodes) -->
+        <line x1="152" y1="220" x2="192" y2="220" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <path d="M332,206 H440 Q448,206 448,198 V136" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <line x1="332" y1="220" x2="568" y2="220" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <path d="M332,234 H468 Q476,234 476,242 V324 Q476,332 484,332 H568" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <line x1="516" y1="108" x2="568" y2="108" stroke="#bf4520" stroke-width="1.2" marker-end="url(#arrow-accent)"/>
+        <path d="M704,108 H824 Q832,108 832,116 V192" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <line x1="704" y1="220" x2="768" y2="220" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <path d="M704,332 H808 Q816,332 816,324 V248" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <path d="M896,210 H908 Q916,210 916,202 V160 Q916,152 924,152 H936" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <path d="M896,230 H904 Q912,230 912,238 V280 Q912,288 920,288 H936" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <path d="M936,304 H872 Q864,304 864,296 V248" fill="none" stroke="#2e5aa8" stroke-width="1" stroke-dasharray="5,4" marker-end="url(#arrow-link)"/>
+        <rect x="880" y="312" width="48" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="904" y="321" fill="#5a6580" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">NÚT BẤM</text>
+
+        <!-- 1 camera (input) -->
+        <rect x="32" y="192" width="120" height="56" rx="6" fill="#f5f5f5"/>
+        <rect x="32" y="192" width="120" height="56" rx="6" fill="rgba(79,93,117,0.10)" stroke="#5a6580" stroke-width="1"/>
+        <rect x="40" y="198" width="20" height="12" rx="2" fill="transparent" stroke="rgba(90,101,128,0.40)" stroke-width="0.8"/>
+        <text x="50" y="207" fill="#5a6580" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">IR</text>
+        <text x="92" y="224" fill="#2d3142" font-size="12" font-weight="600" font-family="Geist, system-ui, sans-serif" text-anchor="middle">Camera</text>
+        <text x="92" y="240" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">12 khung/s</text>
+
+        <!-- 2 face -> 13 numbers -->
+        <rect x="192" y="192" width="140" height="56" rx="6" fill="#f5f5f5"/>
+        <rect x="192" y="192" width="140" height="56" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="200" y="198" width="32" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.40)" stroke-width="0.8"/>
+        <text x="216" y="207" fill="rgba(45,49,66,0.80)" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">ONNX</text>
+        <text x="262" y="224" fill="#2d3142" font-size="12" font-weight="600" font-family="Geist, system-ui, sans-serif" text-anchor="middle">Khuôn mặt</text>
+        <text x="262" y="240" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">→ 13 số mắt · đầu</text>
+
+        <!-- 3 GRU (focal) -->
+        <rect x="380" y="80" width="136" height="56" rx="6" fill="#f5f5f5"/>
+        <rect x="380" y="80" width="136" height="56" rx="6" fill="rgba(191,69,32,0.08)" stroke="#bf4520" stroke-width="1"/>
+        <rect x="388" y="86" width="20" height="12" rx="2" fill="transparent" stroke="rgba(191,69,32,0.40)" stroke-width="0.8"/>
+        <text x="398" y="95" fill="#bf4520" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">AI</text>
+        <text x="448" y="112" fill="#2d3142" font-size="12" font-weight="600" font-family="Geist, system-ui, sans-serif" text-anchor="middle">GRU × 3</text>
+        <text x="448" y="128" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">điểm buồn ngủ</text>
+
+        <!-- 4 L1 -->
+        <rect x="568" y="80" width="136" height="56" rx="6" fill="#f5f5f5"/>
+        <rect x="568" y="80" width="136" height="56" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="576" y="86" width="20" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.40)" stroke-width="0.8"/>
+        <text x="586" y="95" fill="rgba(45,49,66,0.80)" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">L1</text>
+        <text x="636" y="112" fill="#2d3142" font-size="12" font-weight="600" font-family="Geist, system-ui, sans-serif" text-anchor="middle">Buồn ngủ</text>
+        <text x="636" y="128" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">≥ 30% · 2 phút</text>
+
+        <!-- 5 L2 / L3 -->
+        <rect x="568" y="192" width="136" height="56" rx="6" fill="#f5f5f5"/>
+        <rect x="568" y="192" width="136" height="56" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="576" y="198" width="32" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.40)" stroke-width="0.8"/>
+        <text x="592" y="207" fill="rgba(45,49,66,0.80)" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">L2·L3</text>
+        <text x="636" y="224" fill="#2d3142" font-size="12" font-weight="600" font-family="Geist, system-ui, sans-serif" text-anchor="middle">Nhắm mắt</text>
+        <text x="636" y="240" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">≥ 2 s · ≥ 3 s</text>
+
+        <!-- 6 no face -->
+        <rect x="568" y="304" width="136" height="56" rx="6" fill="#f5f5f5"/>
+        <rect x="568" y="304" width="136" height="56" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="576" y="310" width="20" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.40)" stroke-width="0.8"/>
+        <text x="586" y="319" fill="rgba(45,49,66,0.80)" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">!</text>
+        <text x="636" y="336" fill="#2d3142" font-size="12" font-weight="600" font-family="Geist, system-ui, sans-serif" text-anchor="middle">Mất mặt</text>
+        <text x="636" y="352" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">&gt; 10 s</text>
+
+        <!-- 7 arbiter (focal) -->
+        <rect x="768" y="192" width="128" height="56" rx="6" fill="#f5f5f5"/>
+        <rect x="768" y="192" width="128" height="56" rx="6" fill="rgba(191,69,32,0.08)" stroke="#bf4520" stroke-width="1"/>
+        <rect x="776" y="198" width="20" height="12" rx="2" fill="transparent" stroke="rgba(191,69,32,0.40)" stroke-width="0.8"/>
+        <text x="786" y="207" fill="#bf4520" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">1</text>
+        <text x="832" y="224" fill="#2d3142" font-size="12" font-weight="600" font-family="Geist, system-ui, sans-serif" text-anchor="middle">Trọng tài</text>
+        <text x="832" y="240" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">1 lệnh / khung</text>
+
+        <!-- 8 lamp + buzzer -->
+        <rect x="936" y="124" width="124" height="56" rx="6" fill="#f5f5f5"/>
+        <rect x="936" y="124" width="124" height="56" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="944" y="130" width="32" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.40)" stroke-width="0.8"/>
+        <text x="960" y="139" fill="rgba(45,49,66,0.80)" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">GPIO</text>
+        <text x="998" y="156" fill="#2d3142" font-size="12" font-weight="600" font-family="Geist, system-ui, sans-serif" text-anchor="middle">Đèn · Còi</text>
+        <text x="998" y="172" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">mỗi lớp 1 kiểu bíp</text>
+
+        <!-- 9 screen + log (store) -->
+        <rect x="936" y="260" width="124" height="56" rx="6" fill="#f5f5f5"/>
+        <rect x="936" y="260" width="124" height="56" rx="6" fill="rgba(45,49,66,0.05)" stroke="#4f5d75" stroke-width="1"/>
+        <rect x="944" y="266" width="28" height="12" rx="2" fill="transparent" stroke="rgba(79,93,117,0.40)" stroke-width="0.8"/>
+        <text x="958" y="275" fill="#4f5d75" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">WEB</text>
+        <text x="998" y="292" fill="#2d3142" font-size="12" font-weight="600" font-family="Geist, system-ui, sans-serif" text-anchor="middle">Màn hình</text>
+        <text x="998" y="308" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">+ nhật ký</text>
+
+        <!-- callout: calibration -->
+        <path d="M 176 324 Q 248 316 262 252" fill="none" stroke="rgba(45,49,66,0.40)" stroke-width="1" stroke-dasharray="4,3"/>
+        <circle cx="262" cy="252" r="2" fill="#2d3142"/>
+        <text x="40" y="332" fill="#2d3142" font-size="14" font-style="italic" font-family="'Instrument Serif', 'Noto Serif', serif">30 giây đầu: học mốc</text>
+        <text x="40" y="350" fill="#2d3142" font-size="14" font-style="italic" font-family="'Instrument Serif', 'Noto Serif', serif">“tỉnh táo” của tài xế</text>
+
+        <!-- legend -->
+        <line x1="32" y1="404" x2="1068" y2="404" stroke="rgba(45,49,66,0.10)" stroke-width="0.8"/>
+        <text x="32" y="432" fill="#4f5d75" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.14em">CHÚ GIẢI</text>
+        <line x1="120" y1="429" x2="152" y2="429" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <text x="160" y="432" fill="#2d3142" font-size="9" font-family="Geist, system-ui, sans-serif">mỗi khung hình</text>
+        <line x1="280" y1="429" x2="312" y2="429" stroke="#2e5aa8" stroke-width="1" stroke-dasharray="5,4" marker-end="url(#arrow-link)"/>
+        <text x="320" y="432" fill="#2d3142" font-size="9" font-family="Geist, system-ui, sans-serif">tài xế phản hồi</text>
+        <rect x="440" y="422" width="20" height="14" rx="3" fill="rgba(191,69,32,0.08)" stroke="#bf4520" stroke-width="1"/>
+        <text x="468" y="432" fill="#2d3142" font-size="9" font-family="Geist, system-ui, sans-serif">khâu quyết định</text>
+        <rect x="592" y="422" width="20" height="14" rx="3" fill="rgba(45,49,66,0.02)" stroke="rgba(45,49,66,0.10)" stroke-width="0.8"/>
+        <text x="620" y="432" fill="#2d3142" font-size="9" font-family="Geist, system-ui, sans-serif">chạy song song</text>
+      </svg>
+    </div>
+  </div>
+</body>
+</html>

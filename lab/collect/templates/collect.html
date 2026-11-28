@@ -25,7 +25,7 @@
   .row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
   @media (max-width: 480px) { .row { grid-template-columns: 1fr; } }
   .stage-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
-  .chip.op { background: var(--accent); color: #fff; }
+  .chip.op { background: var(--accent); color: var(--on-accent); }
   ol.stages { list-style: none; padding: 0; margin: 12px 0 0; display: grid; gap: 6px; }
   ol.stages li { display: flex; justify-content: space-between; padding: 8px 12px; border-radius: 8px; font-size: 14px; color: var(--muted); }
   ol.stages li.cur { background: var(--surface-2); color: var(--text); font-weight: 600; }
@@ -33,7 +33,7 @@
   .labels { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; margin-top: 14px; }
   .labels button { padding: 10px 8px; border: 1px solid var(--border); background: var(--bg); color: var(--text);
                    border-radius: 8px; font: inherit; cursor: pointer; text-align: left; }
-  .labels button.active { border-color: var(--accent); background: var(--accent); color: #fff; }
+  .labels button.active { border-color: var(--accent); background: var(--accent); color: var(--on-accent); }
   .labels kbd { font: 11px var(--sans); color: inherit; opacity: .6; margin-right: 6px; }
   section > .card + .card { margin-top: 20px; }
   dialog.guide { width: min(1100px, calc(100% - 32px)); max-height: calc(100% - 48px); overflow: auto;

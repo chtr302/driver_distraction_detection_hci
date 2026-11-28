@@ -1,0 +1,296 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WakeGuard · Mockup trên laptop</title>
+<!-- UI kit + theme copied from docs/mockups/mobile-app.html (mockup must render standalone) -->
+<style>
+
+/* WakeGuard UI kit, shared by the product dashboard (wakeguard/web) and the data collector (lab/collect).
+   Why one file: the two pages must look and behave alike (team lead, 2026-11-24). Tokens and components come
+   unchanged from the collector page; product-only pieces are at the end. Light/dark follows the OS; a page may
+   force a theme with <html data-theme="dark|light"> (the car dashboard forces dark at night). */
+:root {
+  --bg: #faf9f5; --surface: #ffffff; --surface-2: #f0eee6; --border: #e8e6dc;
+  --text: #141413; --muted: #6b6a65; --accent: #d97757; --accent-strong: #c6613f;
+  --ok: #4f7a4f; --warn: #b5833a; --bad: #b5463a; --radius: 12px;
+  --serif: Georgia, "Times New Roman", serif;
+  --sans: -apple-system, BlinkMacSystemFont, system-ui, "Segoe UI", Roboto, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #1f1e1d; --surface: #2b2a28; --surface-2: #353431; --border: #3d3c39;
+    --text: #f5f4ee; --muted: #a6a49b; --accent: #d97757; --accent-strong: #e08a6c;
+    --ok: #7fae7f; --warn: #d9a75a; --bad: #e07a6e;
+  }
+}
+:root[data-theme="dark"] {
+    --bg: #1f1e1d; --surface: #2b2a28; --surface-2: #353431; --border: #3d3c39;
+    --text: #f5f4ee; --muted: #a6a49b; --accent: #d97757; --accent-strong: #e08a6c;
+    --ok: #7fae7f; --warn: #d9a75a; --bad: #e07a6e;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.5 var(--sans); }
+header { display: flex; align-items: center; justify-content: space-between; gap: 12px;
+         padding: 14px 20px; border-bottom: 1px solid var(--border); }
+header h1 { margin: 0; font: 600 20px var(--serif); letter-spacing: -0.01em; }
+header h1 span { color: var(--accent); }
+header h1 small { font: 400 15px var(--sans); color: var(--muted); }
+.pills { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+.pill { font-size: 12px; padding: 3px 10px; border-radius: 999px; background: var(--surface-2); color: var(--muted); }
+.pill.on { color: var(--ok); } .pill.off { color: var(--bad); } .pill.warn { color: var(--warn); }
+.off-btn { font: 600 12px var(--sans); padding: 3px 10px; border-radius: 999px; border: 1px solid var(--border);
+           background: transparent; color: var(--bad); cursor: pointer; }
+.off-btn:disabled { opacity: .45; cursor: not-allowed; }
+.banner { padding: 10px 20px; font-weight: 600; border-bottom: 1px solid var(--border); }
+.banner.bad { background: var(--bad); color: #fff; }
+.banner.warn { background: var(--surface-2); color: var(--warn); }
+dialog.confirm { max-width: 420px; border: 1px solid var(--border); border-radius: var(--radius);
+                 background: var(--surface); color: var(--text); padding: 22px; }
+dialog.confirm::backdrop { background: rgba(20, 20, 19, .45); }
+dialog.confirm h2 { margin: 0 0 8px; font: 600 20px var(--serif); }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 20px; }
+.card h2 { margin: 0 0 4px; font: 600 22px var(--serif); }
+.card .sub { color: var(--muted); margin: 0 0 16px; font-size: 14px; }
+.meter label { font-size: 12px; color: var(--muted); display: flex; justify-content: space-between; }
+.bar { height: 8px; background: var(--surface-2); border-radius: 999px; overflow: hidden; margin-top: 4px; }
+.bar > i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .2s; }
+.field label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 4px; }
+input[type=text], input[type=number], select, textarea {
+  width: 100%; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px;
+  background: var(--bg); color: var(--text); font: inherit; }
+input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+.hint { font-size: 12px; color: var(--muted); margin-top: 4px; }
+.seg { display: flex; background: var(--surface-2); border-radius: 8px; padding: 3px; }
+.seg button { flex: 1; border: 0; background: transparent; padding: 8px; border-radius: 6px; color: var(--muted); font: inherit; cursor: pointer; }
+.seg button.active { background: var(--surface); color: var(--text); box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+.check { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; }
+.check input { margin-top: 3px; accent-color: var(--accent); }
+.btn { border: 0; border-radius: 8px; padding: 11px 16px; font: 600 15px var(--sans); cursor: pointer;
+       background: var(--accent); color: #fff; }
+.btn:hover { background: var(--accent-strong); }
+.btn.ghost { background: transparent; color: var(--text); border: 1px solid var(--border); }
+.btn.ghost:hover { background: var(--surface-2); }
+.btn.danger { background: transparent; color: var(--bad); border: 1px solid var(--border); }
+.btn:disabled { opacity: .45; cursor: not-allowed; }
+.actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.error { color: var(--bad); font-size: 14px; min-height: 1em; }
+.instruction { font: 500 28px/1.3 var(--serif); margin: 6px 0 14px; }
+.big { font: 600 56px var(--serif); font-variant-numeric: tabular-nums; color: var(--accent); line-height: 1; }
+.chip { display: inline-block; padding: 3px 10px; border-radius: 999px; background: var(--surface-2); font-size: 13px; }
+.progress { height: 6px; background: var(--surface-2); border-radius: 999px; overflow: hidden; margin: 14px 0; }
+.progress > i { display: block; height: 100%; background: var(--accent); width: 0; }
+ul.checks { list-style: none; padding: 0; margin: 0 0 16px; display: grid; gap: 8px; }
+ul.checks li { display: flex; justify-content: space-between; padding: 10px 12px; background: var(--surface-2); border-radius: 8px; }
+.ok { color: var(--ok); } .bad { color: var(--bad); }
+table { width: 100%; border-collapse: collapse; font-size: 14px; margin: 8px 0 16px; }
+td { padding: 6px 0; border-bottom: 1px solid var(--border); } td:last-child { text-align: right; font-variant-numeric: tabular-nums; }
+.card-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.icon-btn { border: 1px solid var(--border); background: var(--bg); color: var(--muted); border-radius: 8px;
+            width: 36px; height: 36px; display: inline-grid; place-items: center; cursor: pointer; flex: none; }
+.icon-btn:hover { color: var(--accent); border-color: var(--accent); }
+[hidden] { display: none !important; }
+
+/* ---- product dashboard (wakeguard/web) ---- */
+.status { border-radius: var(--radius); padding: 20px 22px; background: var(--surface); border: 1px solid var(--border);
+          border-left: 8px solid var(--ok); }
+.status .kind { font: 600 34px/1.15 var(--serif); letter-spacing: -0.01em; }
+.status .instruction { margin: 6px 0 0; min-height: 1.3em; font-size: 22px; }
+.status.lv-ok { border-left-color: var(--ok); }
+.status.lv-info { border-left-color: var(--muted); }
+.status.lv-warn { border-left-color: var(--warn); background: color-mix(in srgb, var(--warn) 14%, var(--surface)); }
+.status.lv-bad { border-left-color: var(--bad); background: var(--bad); color: #fff; border-color: var(--bad);
+                 animation: wg-pulse .8s infinite alternate; }
+.status.lv-fault { border-left-color: var(--bad); background: var(--surface-2); }
+@keyframes wg-pulse { from { filter: brightness(1); } to { filter: brightness(1.18); } }
+.bar > b { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--text); opacity: .55; }
+.bar.marked { position: relative; overflow: visible; }
+.btn.lg { padding: 16px 14px; font-size: 17px; min-height: 58px; }  /* not .big: that is the collector countdown */
+.btn.good { background: var(--ok); } .btn.good:hover { filter: brightness(1.08); background: var(--ok); }
+.btn.ghost.on { border-color: var(--warn); color: var(--warn); }
+.metric { font: 600 26px var(--serif); font-variant-numeric: tabular-nums; }
+.conn-lost { position: fixed; inset: 0 0 auto 0; z-index: 20; padding: 10px 20px; text-align: center; font-weight: 600;
+             background: var(--bad); color: #fff; }
+
+
+
+  body { padding: 24px; }
+  .wall { display: flex; flex-wrap: wrap; gap: 28px; justify-content: center; }
+  .shot { display: grid; gap: 8px; justify-items: center; }
+  .shot > b { font: 600 15px var(--serif); }
+  .phone { width: 300px; height: 620px; border: 10px solid #1f1e1d; border-radius: 36px; background: var(--bg);
+           overflow: hidden; display: flex; flex-direction: column; position: relative; }
+  .bar-top { padding: 10px 16px 8px; display: flex; justify-content: space-between; align-items: center;
+             border-bottom: 1px solid var(--border); }
+  .bar-top h1 { margin: 0; font: 600 18px var(--serif); }
+  .bar-top .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--ok); display: inline-block; }
+  .body { flex: 1; overflow: hidden; padding: 12px; display: grid; gap: 10px; align-content: start; font-size: 13px; }
+  .body .card { padding: 12px; }
+  .body .card h2 { font-size: 16px; }
+  .tabs { display: grid; grid-template-columns: repeat(4, 1fr); border-top: 1px solid var(--border); background: var(--surface); }
+  .tabs span { text-align: center; padding: 8px 0 10px; font-size: 11px; color: var(--muted); }
+  .tabs span i { display: block; font-style: normal; font-size: 16px; }
+  .tabs span.on { color: var(--accent); font-weight: 600; }
+  .hero { border-radius: var(--radius); padding: 16px; background: var(--surface); border: 1px solid var(--border);
+          border-left: 6px solid var(--ok); }
+  .hero .k { font: 600 24px var(--serif); }
+  .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .stat { background: var(--surface-2); border-radius: 8px; padding: 8px 10px; }
+  .stat b { display: block; font: 600 20px var(--serif); }
+  .stat span { color: var(--muted); font-size: 11px; }
+  .btn { width: 100%; }
+  .trip { display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-top: 1px solid var(--border); }
+  .trip small { color: var(--muted); display: block; }
+  .lv { display: inline-block; min-width: 22px; text-align: center; padding: 1px 6px; border-radius: 999px; font-size: 11px; margin-left: 3px; }
+  .lv1 { background: color-mix(in srgb, var(--warn) 25%, var(--surface)); }
+  .lv2 { background: var(--bad); color: #fff; }
+  .ev { display: grid; grid-template-columns: 44px 1fr; gap: 8px; padding: 10px 0; border-top: 1px solid var(--border); }
+  .ev .t { color: var(--muted); font-variant-numeric: tabular-nums; }
+  .ev .act { display: flex; gap: 6px; margin-top: 6px; }
+  .ev .act button { flex: 1; padding: 6px; font-size: 12px; }
+  .ring { width: 150px; height: 150px; border-radius: 50%; margin: 6px auto 0; display: grid; place-items: center;
+          background: conic-gradient(var(--accent) 0 62%, var(--surface-2) 62% 100%); }
+  .ring > div { width: 124px; height: 124px; border-radius: 50%; background: var(--bg); display: grid; place-items: center;
+                font: 600 30px var(--serif); }
+  ul.checks { margin: 0; } ul.checks li { padding: 8px 10px; font-size: 12px; }
+  .set { display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-top: 1px solid var(--border); }
+  .switch { width: 38px; height: 22px; border-radius: 999px; background: var(--accent); position: relative; }
+  .switch::after { content: ""; position: absolute; right: 3px; top: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; }
+  .switch.off { background: var(--surface-2); } .switch.off::after { left: 3px; right: auto; }
+  .lock { color: var(--muted); font-size: 12px; }
+  .note { max-width: 980px; margin: 24px auto 0; color: var(--muted); font-size: 14px; }
+
+/* ---- PROPOSED theme (2026-11-28, team lead): sans-serif, soft blue. Not yet in ui.css. ---- */
+:root {
+  --bg: #f5f8fb; --surface: #ffffff; --surface-2: #edf2f7; --border: #dfe6ee;
+  --text: #1e293b; --muted: #5b6b82; --accent: #3f78ab; --accent-strong: #33689a;
+  --ok: #3f7a55; --warn: #b07a1f; --bad: #b5463a;
+  --serif: -apple-system, BlinkMacSystemFont, system-ui, "Segoe UI", Roboto, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #141a22; --surface: #1c242e; --surface-2: #25303c; --border: #2f3b48;
+    --text: #e8eef5; --muted: #9aa8b8; --accent: #8ab8e0; --accent-strong: #a6c9e8;
+  }
+}
+h1, h2, .instruction, .big, .k, .stat b, .ring > div, .shot > b { letter-spacing: -0.01em; }
+.bar-top h1 { font-weight: 650; }
+.hero { border-left-color: var(--accent); background: color-mix(in srgb, var(--accent) 6%, var(--surface)); }
+.tabs span.on { color: var(--accent); }
+
+/* ---- harmony pass (2026-11-28): one hue for normal/positive, amber = drowsy, red = microsleep, both as tints ---- */
+:root { --ok: #3f78ab; --tint-blue: #e6eef6; --tint-amber: #f6ecd8; --amber-ink: #8a5a12; --tint-red: #f8e1dd; --red-ink: #a3392f; }
+.ok { color: var(--accent); }
+.btn.good { background: var(--accent); } .btn.good:hover { background: var(--accent-strong); }
+.btn.danger { color: var(--red-ink); }
+.lv1 { background: var(--tint-amber); color: var(--amber-ink); font-weight: 600; }
+.lv2 { background: var(--tint-red); color: var(--red-ink); font-weight: 600; }
+.bar-top .dot { background: var(--accent); }
+.pill.on { color: var(--accent-strong); background: var(--tint-blue); }
+.bad { color: var(--red-ink); }
+ul.checks li { background: var(--tint-blue); }
+.stat { background: var(--tint-blue); }
+
+/* ---- warm ivory background like Claude's interface, soft blue kept as the one accent (2026-11-28) ---- */
+:root { --bg: #faf9f5; --surface: #ffffff; --surface-2: #f0eee6; --border: #e8e6dc;
+        --text: #141413; --muted: #6b6a65; --tint-blue: #e9eef2; }
+.ok, .tabs span.on { color: var(--accent-strong); }  /* blue as text on ivory needs the darker step (4.44 -> 5.7:1) */
+
+</style>
+<style>
+  body { padding: 24px; }
+  .shots { display: grid; gap: 28px; justify-items: center; }
+  .shots > b { font: 600 15px var(--sans); }
+  .laptop { width: 1060px; height: 620px; border: 12px solid #1f1e1d; border-bottom-width: 22px; border-radius: 16px;
+            background: var(--bg); display: grid; grid-template-columns: 200px 1fr; overflow: hidden; }
+  nav.side { background: var(--surface); border-right: 1px solid var(--border); padding: 16px 12px; display: grid;
+             align-content: start; gap: 4px; }
+  nav.side .brand { font: 650 18px var(--sans); margin: 0 8px 14px; }
+  nav.side a { display: flex; gap: 10px; align-items: center; padding: 9px 10px; border-radius: 8px; color: var(--text);
+               text-decoration: none; font-size: 14px; }
+  nav.side a.on { background: var(--tint-blue); color: var(--accent-strong); font-weight: 600; }
+  nav.side .foot { margin-top: 18px; padding: 10px; font-size: 12px; color: var(--muted); border-top: 1px solid var(--border); }
+  .content { padding: 20px 24px; overflow: hidden; display: grid; gap: 16px; align-content: start; }
+  .content h1 { margin: 0; font: 650 22px var(--sans); }
+  .grid3 { display: grid; grid-template-columns: 1.3fr 1fr 1fr; gap: 16px; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1.4fr; gap: 16px; height: 520px; }
+  .card { padding: 16px; }
+  .card h2 { font: 600 16px var(--sans); margin: 0 0 8px; }
+  .hero .k { font: 650 30px var(--sans); }
+  .row-ev { display: grid; grid-template-columns: 60px 1fr auto; gap: 10px; align-items: center; padding: 10px 0;
+            border-top: 1px solid var(--border); font-size: 14px; }
+  .row-ev .t { color: var(--muted); font-variant-numeric: tabular-nums; }
+  .trip { padding: 12px; border-radius: 8px; border-top: 0; margin-bottom: 4px; }
+  .trip.on { background: var(--tint-blue); }
+  .act { display: flex; gap: 6px; }
+  .act .btn { width: auto; padding: 6px 14px; font-size: 13px; }
+  .spark { height: 90px; border-radius: 8px; background:
+           linear-gradient(transparent 49%, var(--border) 49% 51%, transparent 51%), var(--surface-2); position: relative; }
+  .spark svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+</style>
+</head>
+<body>
+<div class="shots">
+
+<b>A · Trang chủ</b>
+<div class="laptop">
+  <nav class="side">
+    <div class="brand">WakeGuard</div>
+    <a class="on">⌂ Trang chủ</a><a>☰ Lịch sử</a><a>☺ Tài xế</a><a>⚙ Cài đặt</a>
+    <div class="foot"><span class="pill on"><span class="dot"></span> Đã kết nối</span><br><br>Thiết bị: tốt · 52°C</div>
+  </nav>
+  <main class="content">
+    <h1>Chuyến hiện tại</h1>
+    <div class="grid3">
+      <div class="hero"><div class="sub" style="margin:0">Đang giám sát</div><div class="k">An toàn</div>
+        <div class="sub" style="margin:6px 0 0">Tài xế: Minh · 42 phút</div></div>
+      <div class="stat" style="padding:16px"><b>1</b><span>cảnh báo buồn ngủ</span></div>
+      <div class="stat" style="padding:16px"><b>0</b><span>ngủ gật</span></div>
+    </div>
+    <div class="grid3" style="grid-template-columns: 1.6fr 1fr">
+      <div class="card"><h2>Mức buồn ngủ, 10 phút gần nhất</h2>
+        <div class="spark"><svg viewBox="0 0 300 90" preserveAspectRatio="none"><polyline fill="none" stroke="#3f78ab" stroke-width="2"
+          points="0,70 20,66 40,68 60,60 80,62 100,55 120,50 140,44 160,40 180,47 200,52 220,58 240,61 260,64 280,66 300,63"/></svg></div>
+        <p class="hint">Đường giữa là ngưỡng cảnh báo.</p></div>
+      <div class="card"><h2>Thao tác</h2>
+        <button class="btn" style="width:100%">Kết thúc chuyến</button>
+        <button class="btn ghost" style="width:100%;margin-top:8px">Tắt tiếng cảnh báo nhẹ</button></div>
+    </div>
+    <div class="card"><h2>Cảnh báo trong chuyến</h2>
+      <div class="row-ev"><span class="t">14:31</span><span><span class="lv lv1">Buồn ngủ</span></span>
+        <div class="act"><button class="btn good">Đúng</button><button class="btn danger">Sai</button></div></div>
+    </div>
+  </main>
+</div>
+
+<b>B · Lịch sử: danh sách và chi tiết cạnh nhau</b>
+<div class="laptop">
+  <nav class="side">
+    <div class="brand">WakeGuard</div>
+    <a>⌂ Trang chủ</a><a class="on">☰ Lịch sử</a><a>☺ Tài xế</a><a>⚙ Cài đặt</a>
+    <div class="foot"><span class="pill on"><span class="dot"></span> Đã kết nối</span></div>
+  </nav>
+  <main class="content">
+    <h1>Lịch sử chuyến</h1>
+    <div class="grid2">
+      <div class="card">
+        <div class="trip"><div>Hôm nay 14:05<small>Minh · 42 phút</small></div><div><span class="lv lv1">1</span><span class="lv lv2">0</span></div></div>
+        <div class="trip on"><div>Hôm qua 22:40<small>Minh · 1 giờ 10 phút</small></div><div><span class="lv lv1">3</span><span class="lv lv2">1</span></div></div>
+        <div class="trip"><div>26/11 07:15<small>Lan · 25 phút</small></div><div><span class="lv lv1">0</span><span class="lv lv2">0</span></div></div>
+      </div>
+      <div class="card"><h2>Hôm qua 22:40 · Minh</h2>
+        <p class="sub">Cảnh báo này đúng không? Câu trả lời giúp thiết bị hiểu bạn.</p>
+        <div class="row-ev"><span class="t">22:58</span><span><span class="lv lv1">Buồn ngủ</span></span>
+          <div class="act"><button class="btn good">Đúng</button><button class="btn danger">Sai</button></div></div>
+        <div class="row-ev"><span class="t">23:21</span><span><span class="lv lv2">Ngủ gật</span> nhắm mắt 2,4 s</span>
+          <div class="act"><button class="btn good">Đúng</button><button class="btn danger">Sai</button></div></div>
+        <div class="row-ev"><span class="t">23:30</span><span><span class="lv lv1">Buồn ngủ</span></span><span class="ok">đã đánh giá: đúng</span></div>
+      </div>
+    </div>
+  </main>
+</div>
+
+</div>
+</body>
+</html>

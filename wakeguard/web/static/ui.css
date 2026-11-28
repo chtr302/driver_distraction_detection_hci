@@ -1,25 +1,32 @@
-/* WakeGuard UI kit, shared by the product dashboard (wakeguard/web) and the data collector (lab/collect).
+/* Palette and type approved by the team lead 2026-11-28: warm ivory, soft blue accent, system sans; meaningful
+   colours only blue (normal / actions), amber (drowsy), red (microsleep). Contrast checked >= 4.5:1 for text.
+   WakeGuard UI kit, shared by the product dashboard (wakeguard/web) and the data collector (lab/collect).
    Why one file: the two pages must look and behave alike (team lead, 2026-11-24). Tokens and components come
    unchanged from the collector page; product-only pieces are at the end. Light/dark follows the OS; a page may
    force a theme with <html data-theme="dark|light"> (the car dashboard forces dark at night). */
 :root {
   --bg: #faf9f5; --surface: #ffffff; --surface-2: #f0eee6; --border: #e8e6dc;
-  --text: #141413; --muted: #6b6a65; --accent: #d97757; --accent-strong: #c6613f;
-  --ok: #4f7a4f; --warn: #b5833a; --bad: #b5463a; --radius: 12px;
-  --serif: Georgia, "Times New Roman", serif;
+  --text: #141413; --muted: #6b6a65; --accent: #3f78ab; --accent-strong: #33689a;
+  --ok: #33689a; --warn: #8a5a12; --bad: #a3392f; --radius: 12px;
+  --on-accent: #ffffff; --on-bad: #ffffff;
+  --tint-blue: #e9eef2; --tint-amber: #f6ecd8; --tint-red: #f8e1dd;
+  /* headings: system sans (team lead 2026-11-28: no serif); the token name stays for compatibility */
+  --serif: -apple-system, BlinkMacSystemFont, system-ui, "Segoe UI", Roboto, sans-serif;
   --sans: -apple-system, BlinkMacSystemFont, system-ui, "Segoe UI", Roboto, sans-serif;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --bg: #1f1e1d; --surface: #2b2a28; --surface-2: #353431; --border: #3d3c39;
-    --text: #f5f4ee; --muted: #a6a49b; --accent: #d97757; --accent-strong: #e08a6c;
-    --ok: #7fae7f; --warn: #d9a75a; --bad: #e07a6e;
+    --text: #f5f4ee; --muted: #a6a49b; --accent: #8ab8e0; --accent-strong: #a6c9e8;
+    --ok: #8ab8e0; --warn: #d9a75a; --bad: #e07a6e; --on-accent: #141a22; --on-bad: #1f1e1d;
+    --tint-blue: #26303a; --tint-amber: #3a3121; --tint-red: #3d2826;
   }
 }
 :root[data-theme="dark"] {
     --bg: #1f1e1d; --surface: #2b2a28; --surface-2: #353431; --border: #3d3c39;
-    --text: #f5f4ee; --muted: #a6a49b; --accent: #d97757; --accent-strong: #e08a6c;
-    --ok: #7fae7f; --warn: #d9a75a; --bad: #e07a6e;
+    --text: #f5f4ee; --muted: #a6a49b; --accent: #8ab8e0; --accent-strong: #a6c9e8;
+    --ok: #8ab8e0; --warn: #d9a75a; --bad: #e07a6e; --on-accent: #141a22; --on-bad: #1f1e1d;
+    --tint-blue: #26303a; --tint-amber: #3a3121; --tint-red: #3d2826;
 }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.5 var(--sans); }
@@ -35,7 +42,7 @@ header h1 small { font: 400 15px var(--sans); color: var(--muted); }
            background: transparent; color: var(--bad); cursor: pointer; }
 .off-btn:disabled { opacity: .45; cursor: not-allowed; }
 .banner { padding: 10px 20px; font-weight: 600; border-bottom: 1px solid var(--border); }
-.banner.bad { background: var(--bad); color: #fff; }
+.banner.bad { background: var(--bad); color: var(--on-bad); }
 .banner.warn { background: var(--surface-2); color: var(--warn); }
 dialog.confirm { max-width: 420px; border: 1px solid var(--border); border-radius: var(--radius);
                  background: var(--surface); color: var(--text); padding: 22px; }
@@ -59,7 +66,7 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); ou
 .check { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; }
 .check input { margin-top: 3px; accent-color: var(--accent); }
 .btn { border: 0; border-radius: 8px; padding: 11px 16px; font: 600 15px var(--sans); cursor: pointer;
-       background: var(--accent); color: #fff; }
+       background: var(--accent); color: var(--on-accent); }
 .btn:hover { background: var(--accent-strong); }
 .btn.ghost { background: transparent; color: var(--text); border: 1px solid var(--border); }
 .btn.ghost:hover { background: var(--surface-2); }
@@ -90,16 +97,16 @@ td { padding: 6px 0; border-bottom: 1px solid var(--border); } td:last-child { t
 .status .instruction { margin: 6px 0 0; min-height: 1.3em; font-size: 22px; }
 .status.lv-ok { border-left-color: var(--ok); }
 .status.lv-info { border-left-color: var(--muted); }
-.status.lv-warn { border-left-color: var(--warn); background: color-mix(in srgb, var(--warn) 14%, var(--surface)); }
-.status.lv-bad { border-left-color: var(--bad); background: var(--bad); color: #fff; border-color: var(--bad);
+.status.lv-warn { border-left-color: var(--warn); background: var(--tint-amber); }
+.status.lv-bad { border-left-color: var(--bad); background: var(--bad); color: var(--on-bad); border-color: var(--bad);
                  animation: wg-pulse .8s infinite alternate; }
 .status.lv-fault { border-left-color: var(--bad); background: var(--surface-2); }
 @keyframes wg-pulse { from { filter: brightness(1); } to { filter: brightness(1.18); } }
 .bar > b { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--text); opacity: .55; }
 .bar.marked { position: relative; overflow: visible; }
 .btn.lg { padding: 16px 14px; font-size: 17px; min-height: 58px; }  /* not .big: that is the collector countdown */
-.btn.good { background: var(--ok); } .btn.good:hover { filter: brightness(1.08); background: var(--ok); }
+.btn.good { background: var(--accent); } .btn.good:hover { background: var(--accent-strong); }
 .btn.ghost.on { border-color: var(--warn); color: var(--warn); }
 .metric { font: 600 26px var(--serif); font-variant-numeric: tabular-nums; }
 .conn-lost { position: fixed; inset: 0 0 auto 0; z-index: 20; padding: 10px 20px; text-align: center; font-weight: 600;
-             background: var(--bad); color: #fff; }
+             background: var(--bad); color: var(--on-bad); }
