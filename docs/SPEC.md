@@ -53,6 +53,9 @@ Deadline: 20 Dec 2026 (thesis). State on 2026-11-28: branch `refactor/layout`, 1
 | T7 | Face ID-style calibration | NEEDS DECISION | team lead: dashboard approval, design below | L |
 | T8 | RL in the runtime (bandit over L1 arms) | BLOCKED | T5 results + approval | M |
 | T9 | Distraction on labelled data (DMD) | BLOCKED | team lead registers for DMD | M |
+| U1 | App backend: trips, reviews, device check | READY after D1-D3 | — | M |
+| U2 | App frontend: shell, home, history, trip detail | after U1 | U1 | M |
+| U3 | App frontend: drivers, calibration, settings, device check | after U2 | U2 | M |
 
 Parallel-safe: T1, T2, T3, T4, T5 touch disjoint files (see each "Files"); T3 and T1 both read
 `wakeguard/config.py`: T3 owns its edits there, T1 must not edit it.
@@ -93,7 +96,8 @@ Parallel-safe: T1, T2, T3, T4, T5 touch disjoint files (see each "Files"); T3 an
 ---
 
 ## T2. Pi benchmark script
-**Why.** "< 50 ms per frame on the Pi 4" is a thesis requirement and has never been measured. The report needs a
+**Why.** The thesis requirement is keeping up with 12 fps on the Pi 4 (≤ 83 ms per frame; first measured 2026-12-04,
+see pipeline-gru.md "Pi 4 timing"). The report needs a
 table: time per stage, CPU, memory, temperature, on the same video for every run.
 
 **Files (owned):** `lab/eval/bench_pi.py` (new), `tests/test_bench_pi.py` (new, smoke only),
@@ -228,6 +232,78 @@ Team lead registers at Vicomtech for DMD (RGB, 14 unrestricted subjects). Then: 
 pipeline, measure the head rule and VATS on gaze-zone labels, then MobileGaze INT8 ONNX (accuracy, Pi latency).
 
 ---
+
+## 1b. Product app (UI) — approved design 2026-11-28
+Approved look and layout: `docs/mockups/mobile-app.html` (phone) and `docs/mockups/laptop-app.html` (laptop).
+The app is for **interacting with the system** (device check, drivers, calibration, trips, post-trip review,
+settings, live status), not a glance display while driving. One web page served by the Pi, phone first; at
+≥ 820 px the bottom tabs become a left sidebar and history shows list and detail side by side.
+Tokens and components: `wakeguard/web/static/ui.css` only (ivory, soft blue, system sans, blue / amber / red).
+
+### What exists today (2026-11-28)
+- `wakeguard/web/server.py`: `/` (old dashboard), `/ui.css`, `/api/status`, `/api/stream` (SSE),
+  `/api/profiles`, `POST /api/action` with actions mute, unmute, acknowledge, feedback (useful | false_alarm),
+  recalibrate, select_profile. Actions are queued in `wakeguard/web/state.Shared` and applied by the camera loop.
+- `wakeguard/events/log.py`: one JSONL file per **app run** in `logs/` (`trip_start`, `state`, `event`, `command`,
+  `user`, `fault`, `trip_end`). There is no trip concept beyond "one app run", and no driver in `trip_start`.
+- Driver profiles: `profiles/<name>.json` (`wakeguard/web/state.Profiles`).
+
+### Decisions this spec assumes (team lead to confirm before U1 starts)
+- D1. A trip **starts automatically** when the system reaches MONITORING after calibration, and **ends** on the
+  "Kết thúc chuyến" button, on app shutdown, or when the driver changes. A new trip starts at the next calibration.
+- D2. The old dashboard page is replaced by the new app at `/` (no legacy page kept).
+- D3. Reviews ("Đúng / Sai" per alert) can be given during the trip and after it; the latest answer wins.
+
+### U1. Backend: trips, reviews, device check (READY after D1-D3)
+**Why.** History, trip detail and post-trip review need trips as first-class records; today the log only knows
+"one app run".
+**Files (owned):** `wakeguard/events/log.py`, `wakeguard/events/trips.py` (new: read side), `wakeguard/app.py`
+(trip lifecycle), `wakeguard/web/server.py`, `wakeguard/web/state.py`, `tests/test_trips_api.py` (written by the
+reviewer before the task starts; read-only for the session).
+**Do.**
+- Trip lifecycle in the camera loop (single writer of the logs): one JSONL per trip,
+  `logs/trip_<YYYYmmdd_HHMMSS>.jsonl`; `trip_start` gains `trip_id` and `driver`; `trip_end` is written when the
+  trip ends (D1). Between trips (calibrating, no driver) no trip file is open.
+- Alerts of a trip = onsets that reached the driver: `L1:<active arm>`, `L2`, `L3` (silent distraction excluded).
+  Each alert gets a stable `alert_id` = its index in the trip.
+- Review: `POST /api/trips/<trip_id>/alerts/<alert_id>/review {"value": "correct" | "wrong"}` → queued action;
+  the camera loop appends `{"type": "review", "alert_id", "value", "wall"}` to that trip's file (open-append-close
+  for a finished trip). Never written from a web thread.
+- Read API (parses JSONL, no database):
+  - `GET /api/trips` → newest first: `trip_id, start (wall), duration_s, driver, counts {L1, L2, L3}, open`.
+  - `GET /api/trips/<trip_id>` → the same plus `alerts [{alert_id, wall, level, detail (e.g. closure 2.4 s),
+    review}]`.
+  - `POST /api/trip/end` → queued action.
+- `GET /api/device` → items `camera, outputs (LED/buzzer driver), ir_lamps, power` with
+  `ok | warn | fail | unknown` and a short Vietnamese detail. IR lamps and power are `unknown` until T6 / T3 land:
+  report unknown, never a guessed "ok".
+- `/api/status` gains `trip_id`, `trip_elapsed_s`, `trip_counts`.
+**Acceptance.** `tests/test_trips_api.py` passes (temp `logs/`, synthetic trips; list order, counts, alert ids,
+review append, review of a finished trip, unknown device items, 400 on bad ids/values); whole suite + golden replay
+pass in the pre-commit hook; `python -m wakeguard.app --video <S04> --seconds 150` produces one trip file with the
+L1 alert and `GET /api/trips` lists it.
+
+### U2. Frontend shell + Trang chủ + Lịch sử + Chi tiết chuyến (after U1)
+**Files (owned):** `wakeguard/web/app.html`, `wakeguard/web/static/app.js`, `wakeguard/web/static/app.css`
+(page-specific only; tokens stay in `ui.css`), `wakeguard/web/server.py` (serve them at `/`),
+`tests/test_web_app.py` (serving and no external URLs).
+**Do.** Single page, hash routes `#/home`, `#/history`, `#/trip/<id>`; vanilla JS, no CDN, no build step (the Pi
+is offline). Home: live status card from `/api/stream`, trip counts, "Kết thúc chuyến", "Tắt tiếng cảnh báo nhẹ",
+alerts of the current trip with Đúng / Sai; on laptop the 10-minute score chart as in the mockup. History: trips
+with amber (L1) and red (L2+L3) counts. Trip detail: alerts with Đúng / Sai and "đã đánh giá". "Mất kết nối" banner
+when the stream stops. Bottom tabs < 820 px, sidebar ≥ 820 px.
+**Acceptance.** Screenshots at 390×844 and 1280×800 of each screen, light and dark, sent to the team lead next to
+the mockups; any visible difference from the mockup is listed. No text pair below 4.5:1.
+
+### U3. Frontend: Tài xế, Hiệu chuẩn, Cài đặt, Kiểm tra thiết bị (after U2)
+**Files (owned):** `wakeguard/web/static/app.js`, `wakeguard/web/static/app.css`, `wakeguard/web/app.html`,
+`wakeguard/web/state.py` (settings persistence), `tests/test_settings_api.py`.
+**Do.** Drivers: list, create, select (selecting recalibrates, existing action). Calibration: progress ring from
+`calib_progress` and "thấy mặt"; the gate list of the mockup appears only when T7 provides gates (until then show
+progress and face only). Settings: "Tắt tiếng cảnh báo nhẹ" (persisted default, mutes L1 beeps only), dark at night
+(client side), device health link; the lock note that microsleep alerts always sound and thresholds cannot be
+changed. Device check: `/api/device` items. No volume setting (active buzzer).
+**Acceptance.** As U2 (screenshots vs mockup), plus `tests/test_settings_api.py`.
 
 ## 2. Not for coding sessions
 - Review of the 10 existing commits with the team lead (one per sitting, explained, kept / changed / dropped).

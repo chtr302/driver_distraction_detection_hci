@@ -203,6 +203,6 @@ states, light and dark.
 | Item | Decided by |
 |---|---|
 | Sensor mode, color mode, denoise/tuning | Pi benchmark (step 0), after the lens is focused |
-| Target FPS vs the < 50 ms budget (face pipeline is ~61 ms/frame on the Pi 4, the 478-point mesh alone 52 ms) | Team decision; options: INT8 mesh (must be decided **before** mass collection, it changes the data), threading, overclock |
+| Target FPS vs the < 50 ms budget | **Decided 2026-12-04**: target is keeping up with 12 fps (≤ 83 ms/frame); the float mesh stays (INT8 was slower and inaccurate, threading already optimal). See pipeline-gru.md "Pi 4 timing" |
 | Stage durations in script v1 | First pilot session |
 | Pre-check thresholds (95%, 40–220) | First pilot session |

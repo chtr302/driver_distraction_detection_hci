@@ -1,6 +1,6 @@
 ---
 status: draft
-last-reviewed: 2026-11-23
+last-reviewed: 2026-12-04
 ---
 # Pipeline: landmarks to GRU
 
@@ -370,6 +370,41 @@ Conditions for a fair table:
   no GRU result (e.g. SUST's 10 s clips).
 - Timing on the same machine for every model (Pi 4 or one laptop). Checked 2026-11-23 on one own session (232 s):
   2,424 frames, face 6.7 ms + model 0.16 ms per frame on the dev Mac; Pi 4 not measured.
+
+### Pi 4 timing and the real-time target (measured 2026-12-04)
+Setup: Raspberry Pi 4 Model B (4 GB), Raspberry Pi OS Lite 64-bit (Debian 13, kernel 6.18), Python 3.13.5,
+numpy 2.5.5, onnxruntime 1.32.0 (CPU), opencv 5.1.0, no heatsink change; video S04 (232 s, 2,424 frames at 12 fps).
+All 67 tests pass on the Pi, golden replay included (same engine outputs as on the Mac for the same inputs).
+
+| Stage | Median | p95 |
+|---|---|---|
+| Face pipeline (`FaceOnnx.detect`) | 59.5 ms | 61.7 ms |
+| of which: 478-point landmark model | 46.9 ms | |
+| of which: blendshape model | 6.1 ms | |
+| of which: Python geometry and preprocessing | 4.7 ms | |
+| Features + 3 GRU + rules | 1.5 ms | 1.5 ms |
+| **Whole frame, live app on video (`wakeguard.app --video`)** | **61.2 ms** | **63.1 ms** |
+
+- The app holds 12.0-12.2 processed frames per second; SoC ≤ 57 °C, `throttled=0x0` in every run.
+- The face detector almost never runs: the landmark ROI is tracked from the previous frame.
+- onnxruntime threads (`lab/eval/bench_face_threads.py`): 1 thread 93.9 ms, 2: 65.4, 3: 59.3, 4: 58.2,
+  default (one per core) 57.7; spinning worker threads hurt (4 threads + spin 109.9 ms). The default is kept.
+- INT8 static quantization of the landmark model (`lab/eval/quant_mesh_int8.py`, QDQ, per-channel, 246 calibration
+  crops from S04): slower (65.1 vs 46.9 ms; the 69 PRelu stay float, so tensors convert back and forth) and wrong
+  (eye points off by 9.8 px median, 84 px max on the 256 px crop). Rejected.
+- FP16 is not an option (the Cortex-A72 has no FP16 arithmetic); the model input is fixed at 256 x 256.
+
+**Decision (team lead, 2026-12-04): the target is real time at 12 fps, i.e. ≤ 83 ms per frame**, replacing the
+earlier < 50 ms goal. Why this is the right bar: the GRU was trained at 12 fps and every alert rule is timed in
+seconds, so what matters is processing each frame before the next arrives (1000 / 12 ≈ 83 ms); 61 ms leaves 22 ms of
+slack. The latency added to an alert is about 0.06 s, against the 2 s eye closure that triggers L2.
+Not tried: overclocking (needs cooling), TFLite + XNNPACK (would break the ONNX-Runtime-only rule).
+
+**Mac vs Pi on the same video (not a bug in the engine).** Drowsy share of frames 15.3 % (Mac) vs 13.5 % (Pi);
+face found agrees on 99.4 % of frames; EMA correlation 0.98, median |difference| 0.28; per-frame decisions differ on
+1.9 % of frames. The engine itself gives identical outputs for identical inputs (golden replay passes on both), so the
+difference comes before it: video decoding (opencv 5.1 on the Pi vs 4.x on the Mac) or ARM numerics of the face
+models. Cause not isolated. Report Pi numbers from the Pi.
 
 ### Open decision: what triggers red (parked 2026-11-20, team lead decides later)
 - Update 2026-11-23: a proposed answer, with measurements and references (Euro NCAP, EU 2021/1341), is in
