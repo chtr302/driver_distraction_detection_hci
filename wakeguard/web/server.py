@@ -5,7 +5,13 @@
     GET  /api/status          snapshot (+ last 60 s of score history and recent events)
     GET  /api/stream          SSE, one snapshot per processed frame (at most ~4 per second per client)
     GET  /api/profiles        driver profiles
-    POST /api/action          {"action": mute|unmute|acknowledge|recalibrate|feedback|select_profile, ...}
+    GET  /api/trips           {"trips": [trip_id, start, duration_s, driver, counts {L1,L2,L3}, open]}, newest first
+    GET  /api/trips/<id>      the same plus alerts [alert_id, wall, level, detail, review]
+    GET  /api/device          {"items": [id camera|outputs|ir_lamps|power, status ok|warn|fail|unknown, detail]}
+    POST /api/action          {"action": mute|unmute|acknowledge|recalibrate|feedback|select_profile|end_trip, ...}
+    POST /api/trip/end        end the running trip
+    POST /api/trips/<id>/alerts/<n>/review   {"value": correct|wrong}
+POSTs only queue: the camera loop applies them and is the only writer of the trip logs.
 Reachable only on the Pi's own password-protected access point (hardware.md); there is no login.
 No camera image is served.
 """
@@ -18,14 +24,34 @@ from pathlib import Path
 
 from flask import Flask, Response, jsonify, request
 
+from wakeguard import config as C
+from wakeguard.events import trips
 from wakeguard.web.state import Profiles, Shared
 
 PAGE = Path(__file__).with_name("dashboard.html")
 UI_CSS = Path(__file__).with_name("static") / "ui.css"  # UI kit shared with the data collector (lab/collect)
 
 
-def create_app(shared: Shared, profiles: Profiles) -> Flask:
+def create_app(shared: Shared, profiles: Profiles, log_dir: Path | None = None) -> Flask:
     app = Flask(__name__)
+    log_dir = Path(log_dir or C.LOG_DIR)
+
+    def live(trip: dict) -> dict:
+        """The running trip's file only grows on changes; take its duration from the camera loop."""
+        snap = shared.snapshot()
+        if trip["open"] and snap.get("trip_id") == trip["trip_id"]:
+            trip["duration_s"] = snap["trip_elapsed_s"]
+        return trip
+
+    def queue(action: str, **info):
+        try:
+            shared.post(action, **info)
+        except (ValueError, TypeError) as e:
+            return jsonify({"ok": False, "error": str(e)}), 400
+        return jsonify({"ok": True})
+
+    def not_found():
+        return jsonify({"ok": False, "error": "no such trip or alert"}), 404
 
     @app.get("/")
     def index():
@@ -47,11 +73,33 @@ def create_app(shared: Shared, profiles: Profiles) -> Flask:
     def action():
         body = request.get_json(silent=True) or {}
         name = body.pop("action", None)
-        try:
-            shared.post(str(name), **body)
-        except (ValueError, TypeError) as e:
-            return jsonify({"ok": False, "error": str(e)}), 400
-        return jsonify({"ok": True})
+        return queue(str(name), **body)
+
+    @app.get("/api/trips")
+    def get_trips():
+        return jsonify({"trips": [live(t) for t in trips.list_trips(log_dir)]})
+
+    @app.get("/api/trips/<trip_id>")
+    def get_trip(trip_id):
+        trip = trips.get_trip(log_dir, trip_id)
+        return not_found() if trip is None else jsonify(live(trip))
+
+    @app.post("/api/trips/<trip_id>/alerts/<int:alert_id>/review")
+    def review(trip_id, alert_id):
+        trip = trips.get_trip(log_dir, trip_id)
+        if trip is None or alert_id >= len(trip["alerts"]):
+            return not_found()
+        body = request.get_json(silent=True)
+        value = body.get("value") if isinstance(body, dict) else None
+        return queue("review", trip_id=trip_id, alert_id=alert_id, value=str(value))
+
+    @app.post("/api/trip/end")
+    def end_trip():
+        return queue("end_trip")
+
+    @app.get("/api/device")
+    def device():
+        return jsonify({"items": shared.device()})
 
     @app.get("/api/stream")
     def stream():

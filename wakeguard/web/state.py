@@ -14,8 +14,9 @@ from collections import deque
 from pathlib import Path
 
 from wakeguard import config as C
+from wakeguard.events import trips
 
-ACTIONS = {"mute", "unmute", "acknowledge", "feedback", "recalibrate", "select_profile"}
+ACTIONS = {"mute", "unmute", "acknowledge", "feedback", "recalibrate", "select_profile", "review", "end_trip"}
 FEEDBACK = {"useful", "false_alarm"}
 NAME_RE = re.compile(r"^[\w .-]{1,32}$", re.UNICODE)
 
@@ -29,9 +30,28 @@ class Shared:
         self._hist: deque[tuple[float, float | None, float]] = deque(maxlen=int(history_s * C.FPS))
         self._events: deque[dict] = deque(maxlen=30)
         self.seq = 0
+        self._published: float | None = None  # monotonic time of the last publish, for the device check
+        self._outputs: tuple[str, str] = ("unknown", "Chưa tự kiểm tra")
 
     # --- written by the camera loop ---------------------------------------------------------------------------
-    def publish(self, out, *, fps: float, ms: float, muted: bool, profile: str, calib_progress: float) -> None:
+    @staticmethod
+    def _trip_fields(trip: dict | None) -> dict:
+        trip = trip or {}
+        return {"trip_id": trip.get("trip_id"), "trip_elapsed_s": trip.get("elapsed_s"),
+                "trip_counts": trip.get("counts")}
+
+    def set_outputs(self, self_test_ok: bool, simulated: bool) -> None:
+        if not self_test_ok:
+            item = ("fail", "Mạch LED/còi không nhận lệnh")
+        elif simulated:
+            item = ("warn", "Chế độ mô phỏng: không có LED/còi thật")
+        else:
+            item = ("ok", "LED/còi nhận lệnh khi khởi động (hãy nhìn đèn, nghe còi)")
+        with self._lock:
+            self._outputs = item
+
+    def publish(self, out, *, fps: float, ms: float, muted: bool, profile: str, calib_progress: float,
+                trip: dict | None = None) -> None:
         c = out.command
         with self._cond:
             self.seq += 1
@@ -46,14 +66,19 @@ class Shared:
                 "l1_share": round(out.l1_share, 3), "l1_threshold": out.l1_threshold,
                 "distracted": out.distracted, "fps": round(fps, 1), "ms": round(ms, 1), "muted": muted,
                 "profile": profile, "calib_progress": round(calib_progress, 3),
+                "calib_gates": getattr(out, "calib_gates", None),
+                "calib_failed_reason": getattr(out, "calib_failed_reason", None), **self._trip_fields(trip),
             }
+            self._published = time.monotonic()
             self._cond.notify_all()
 
-    def publish_fault(self, t: float, message: str, muted: bool, profile: str) -> None:
+    def publish_fault(self, t: float, message: str, muted: bool, profile: str, trip: dict | None = None) -> None:
         with self._cond:
             self.seq += 1
             self._snap = {**self._snap, "seq": self.seq, "t": round(t, 2), "state": "FAULT", "kind": "fault",
-                          "led": "white", "message": message, "muted": muted, "profile": profile, "face": False}
+                          "led": "white", "message": message, "muted": muted, "profile": profile, "face": False,
+                          **self._trip_fields(trip)}
+            self._published = time.monotonic()
             self._cond.notify_all()
 
     def take_actions(self) -> list[dict]:
@@ -70,6 +95,11 @@ class Shared:
             raise ValueError("feedback value must be 'useful' or 'false_alarm'")
         if action == "select_profile" and not NAME_RE.match(str(info.get("name", ""))):
             raise ValueError("profile name: 1-32 letters, digits, space, . _ -")
+        if action == "review":
+            if info.get("value") not in trips.REVIEWS:
+                raise ValueError("review value must be 'correct' or 'wrong'")
+            if not isinstance(info.get("trip_id"), str) or type(info.get("alert_id")) is not int:
+                raise ValueError("review needs trip_id and an integer alert_id")
         with self._lock:
             self._actions.append({"action": action, **info})
 
@@ -80,6 +110,25 @@ class Shared:
                 s["history"] = list(self._hist)
                 s["events"] = list(self._events)
             return s
+
+    def device(self) -> list[dict]:
+        """Device check. "unknown" whenever nothing measures it: never a guessed "ok"."""
+        with self._lock:
+            snap, published, outputs = self._snap, self._published, self._outputs
+        if published is None:
+            camera = ("unknown", "Chưa có dữ liệu từ camera")
+        elif snap.get("state") == "FAULT":
+            camera = ("fail", snap.get("message") or "Camera không gửi hình")
+        elif time.monotonic() - published > C.CAMERA_STALL_S:
+            camera = ("unknown", "Không có dữ liệu mới từ camera")
+        elif 0 < snap.get("fps", 0) < C.MIN_FPS:  # fps is 0 until the first measuring window is full
+            camera = ("warn", f"Xử lý chậm: {snap['fps']} khung hình/giây")
+        else:
+            camera = ("ok", "Camera đang gửi hình")
+        rows = [("camera", camera), ("outputs", outputs),
+                ("ir_lamps", ("unknown", "Chưa có kết nối ESP32 để kiểm tra đèn")),
+                ("power", ("unknown", "Chưa đo nguồn và nhiệt độ"))]
+        return [{"id": i, "status": s, "detail": d} for i, (s, d) in rows]
 
     def wait(self, after_seq: int, timeout: float = 1.0) -> dict:
         with self._cond:

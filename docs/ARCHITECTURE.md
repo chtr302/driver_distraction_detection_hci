@@ -28,8 +28,10 @@ wakeguard/
   learning/bandit.py   Thompson sampling over L1 arms (week 3)
   io/                  patterns.py (one rhythm per layer), hal.py (Annunciator, GpioDriver, MockDriver);
                        esp32.py next; feedback.py = old 3-level HAL, MLP baseline only
-  events/log.py        JSONL event log per trip in logs/ (decisions only, no images), trip summary
-  web/                 server.py (Flask, SSE /api/stream, POST /api/action), state.py (Shared queue, Profiles),
+  events/              log.py (writer: one JSONL per trip in logs/, decisions only, no images, trip summary),
+                       trips.py (read side: trip list, alerts; appends the driver's reviews)
+  web/                 server.py (Flask: live status over SSE, actions, trips, reviews, device check),
+                       state.py (Shared queue, device check, Profiles),
                        dashboard.html (offline; status, score chart, 5 driver buttons, profiles),
                        static/ui.css = UI kit shared with lab/collect (same look; dark forced 18:00-06:00)
   calibration/quality.py  camera quality gates shared with the collector's pre-check (same thresholds)
@@ -52,6 +54,18 @@ camera -> `vision` (face, 13 raw features vs the driver's calibration) -> `model
 -> `arbiter` (one output command by priority) -> `io` (LED, buzzer), `web`, `events`.
 The state machine wraps the flow: rules run only in MONITORING (L2/L3 also in CALIBRATING), and DEGRADED/FAULT are
 announced, never silent. Alert rules: `docs/design/scoring-water-tank.md`. Model: `docs/design/pipeline-gru.md`.
+
+## Trips and the web API (2026-12-04, SPEC U1)
+- A trip is one file, `logs/trip_<YYYYmmdd_HHMMSS>.jsonl`. It starts when a calibration completes and no trip is
+  running; it ends on "end trip", app shutdown (Ctrl+C, SIGTERM) or a driver change. A recalibration by the same
+  driver stays in the trip. Outside a trip nothing is logged, including L2/L3 and camera faults during calibration.
+- The camera loop is the only writer. POSTs queue an action in `web/state.Shared`; reviews are appended to the
+  trip's file by that loop, also after `trip_end`; the latest answer wins.
+- Read: `GET /api/trips`, `/api/trips/<id>`, `/api/device`, `/api/status` (with `trip_id`, `trip_elapsed_s`,
+  `trip_counts`). Write: `POST /api/trip/end`, `/api/trips/<id>/alerts/<n>/review` (`correct` | `wrong`),
+  `/api/action`. The device check says `unknown` for IR lamps and power until they are measured (SPEC T6, T3).
+- A trip cut off by a power loss has no `trip_end`: it is listed as `open`, its duration reaching only to the
+  last record. Log files written before this change have no `trip_id` and are not listed.
 
 ## Build plan (2026-11-23, team lead + Claude; teammates work on the final product and the model benchmark)
 | Week | Work | Evidence of done |

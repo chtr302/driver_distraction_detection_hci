@@ -10,17 +10,21 @@ Frames are processed at 12 fps (the GRU's training rate); extra camera frames ar
 nothing for CAMERA_STALL_S puts the system in FAULT, which is announced (never a silent "awake").
 Outputs: wakeguard/io/hal.Annunciator (one buzzer rhythm per layer, GPIO on the Pi, a recording mock elsewhere).
 Self-test at boot: models load, the camera delivers a frame within 3 s, the LED/buzzer driver accepts commands.
+Trips: one log file each. A trip starts when a calibration completes and no trip is running; it ends on the
+"end_trip" action, on shutdown (Ctrl+C or SIGTERM) or when the driver changes. Outside a trip nothing is logged.
 """
 from __future__ import annotations
 
 import argparse
+import signal
 import time
 
 import numpy as np
 
 from wakeguard import config as C
+from wakeguard.events import trips
 from wakeguard.events.log import EventLog
-from wakeguard.io.hal import Annunciator
+from wakeguard.io.hal import Annunciator, MockDriver
 from wakeguard.monitor import FrameOut, Monitor
 from wakeguard.web.state import Profiles, Shared
 from wakeguard.vision.capture import apply_color_mode, open_source
@@ -36,28 +40,66 @@ def status_line(o: FrameOut, fps: float, ms: float) -> str:
 
 
 class Driver:
-    """Applies the dashboard's queued actions on the camera loop's thread (see wakeguard/web/state.py)."""
+    """Applies the dashboard's queued actions and owns the trip log, both on the camera loop's thread
+    (see wakeguard/web/state.py)."""
 
-    def __init__(self, mon: Monitor, log: EventLog, profiles: Profiles, name: str, muted: bool):
-        self.mon, self.log, self.profiles = mon, log, profiles
+    def __init__(self, mon: Monitor, profiles: Profiles, name: str, muted: bool, source: str):
+        self.mon, self.profiles, self.source = mon, profiles, source
+        self.log: EventLog | None = None  # open only while a trip runs
+        self._trip_t0 = 0.0
         self.muted = muted
         self.profile = profiles.load(name)
         profiles.save(self.profile)
         self.last_alert: dict | None = None  # most recent alert command, for feedback context (RL input)
-        self._calibrated_logged = False
 
-    def note_frame(self, o: FrameOut) -> None:
+    # --- trips ------------------------------------------------------------------------------------------------
+    def start_trip(self, t: float) -> None:
+        self.log = EventLog(source=self.source, active_arm=self.mon.rules.drowsy.active, driver=self.profile["name"])
+        self._trip_t0 = t
+        if self.muted:
+            self.log.user(t, "mute", profile=self.profile["name"])
+        self.profile["trips"] = int(self.profile.get("trips", 0)) + 1
+        print(f"trip started: {self.log.path}", flush=True)
+
+    def end_trip(self) -> None:
+        if self.log is None:
+            return
+        summary = self.log.close()
+        print(f"trip ended: {self.log.path}  summary: {summary}", flush=True)
+        self.log = None
+
+    def trip_status(self, t: float) -> dict | None:
+        if self.log is None:
+            return None
+        return {"trip_id": self.log.path.stem, "elapsed_s": round(t - self._trip_t0, 1), "counts": dict(self.log.alerts)}
+
+    def record(self, t: float, type_: str, **info) -> None:
+        if self.log is not None:
+            self.log.record(t, type_, **info)
+
+    # --- per frame and per action -------------------------------------------------------------------------------
+    def note_frame(self, o: FrameOut, ms: float) -> None:
         if o.command.kind in ("drowsy", "microsleep", "sleep", "distracted") and (
                 self.last_alert is None or self.last_alert["kind"] != o.command.kind or o.onsets):
             self.last_alert = {"kind": o.command.kind, "t": round(o.t, 2), "events": list(o.onsets)}
         if "calibrated" in o.onsets and self.mon.base is not None:
-            self.profile["trips"] = int(self.profile.get("trips", 0)) + 1
+            if self.log is None:  # a recalibration during a trip stays in that trip
+                self.start_trip(o.t)
             self.profile["last_baseline"] = [round(float(v), 5) for v in self.mon.base]
             self.profile["last_calibrated"] = time.strftime("%Y-%m-%dT%H:%M:%S")
             self.profiles.save(self.profile)
+        if self.log is not None:
+            self.log.frame(o, ms)
 
     def apply(self, t: float, act: dict) -> None:
         a = act["action"]
+        if a == "review":  # may concern a finished trip; the review record is the log of this action
+            try:
+                trips.append_review(C.LOG_DIR, act["trip_id"], act["alert_id"], act["value"])
+            except (OSError, ValueError) as e:  # a failed review must never stop the monitor
+                print(f"review not saved: {e}", flush=True)
+            return
+        driver_before = self.profile["name"]
         if a == "mute":
             self.muted = True
         elif a == "unmute":
@@ -75,7 +117,10 @@ class Driver:
             o = self.mon.rules
             info.update(last_alert=self.last_alert, arm=o.drowsy.active, ema=None if self.mon.alarm.s is None
                         else round(float(self.mon.alarm.s), 3), l1_share=round(o.drowsy.share, 3))
-        self.log.user(t, a, profile=self.profile["name"], **info)
+        if self.log is not None:
+            self.log.user(t, a, profile=self.profile["name"], **info)
+        if a == "end_trip" or self.profile["name"] != driver_before:
+            self.end_trip()
 
 
 def main() -> None:
@@ -102,12 +147,12 @@ def main() -> None:
     now = lambda: time.monotonic() - t0  # noqa: E731
     out = Annunciator()
     out.start(clock=now)
-    log = EventLog(source=a.video or a.backend, active_arm=mon.rules.drowsy.active)
     shared, profiles = Shared(), Profiles()
-    drv = Driver(mon, log, profiles, a.profile, a.mute)
-    log.user(0.0, "select_profile", name=drv.profile["name"], profile=drv.profile["name"])
-    if a.mute:
-        log.user(0.0, "mute", profile=drv.profile["name"])
+    drv = Driver(mon, profiles, a.profile, a.mute, source=a.video or a.backend)
+
+    def stop(*_):  # systemd stops the service with SIGTERM: end the trip as on Ctrl+C
+        raise KeyboardInterrupt
+    signal.signal(signal.SIGTERM, stop)
     if not a.no_web:
         from wakeguard.web.server import serve
         serve(shared, profiles, a.host, a.port)
@@ -119,6 +164,7 @@ def main() -> None:
         first = cam.read()
     io_ok = out.self_test(clock=now)
     reason = "" if first is not None and io_ok else ("no camera frame in 3 s" if first is None else "LED/buzzer driver")
+    shared.set_outputs(io_ok, simulated=isinstance(out.driver, MockDriver))
     mon.start(now(), self_test_ok=first is not None and io_ok, reason=reason)
     print(f"self-test {'passed' if not reason else 'FAILED: ' + reason} (outputs: {type(out.driver).__name__}); "
           f"calibrating: look ahead, stay awake for {C.CALIB_S:.0f} s", flush=True)
@@ -140,9 +186,9 @@ def main() -> None:
                     mon.sm.camera_stall(t)
                     cmd = mon.rules.arbiter.step(t, mon.sm.state)
                     out.update(t, cmd, drv.muted)
-                    shared.publish_fault(t, cmd.message, drv.muted, drv.profile["name"])
+                    shared.publish_fault(t, cmd.message, drv.muted, drv.profile["name"], trip=drv.trip_status(t))
                     if not stalled:
-                        log.record(t, "fault", reason="camera stalled", message=cmd.message)
+                        drv.record(t, "fault", reason="camera stalled", message=cmd.message)
                         stalled = True
                     if t - last_print >= 1.0:
                         print(f"[{t:7.1f}s] FAULT: {cmd.message}", flush=True)
@@ -151,7 +197,7 @@ def main() -> None:
                 continue
             last_frame_t = t
             if stalled:
-                log.record(t, "fault_end", reason="camera back")
+                drv.record(t, "fault_end", reason="camera back")
                 stalled = False
             mon.sm.camera_back(t)
             if t < next_t:
@@ -164,10 +210,10 @@ def main() -> None:
             out.update(t, o.command, drv.muted)
             ms = (time.perf_counter() - p0) * 1000
             times.append(ms)
-            log.frame(o, ms)
-            drv.note_frame(o)
+            drv.note_frame(o, ms)
             shared.publish(o, fps=mon.rules.health.fps, ms=float(np.median(times[-24:])), muted=drv.muted,
-                           profile=drv.profile["name"], calib_progress=mon.calibration_progress)
+                           profile=drv.profile["name"], calib_progress=mon.calibration_progress,
+                           trip=drv.trip_status(t))
             if t - last_print >= 1.0 or o.onsets:
                 print(status_line(o, mon.rules.health.fps, float(np.median(times[-24:]))), flush=True)
                 last_print = t
@@ -189,8 +235,7 @@ def main() -> None:
         cam.stop()
         face.close()
         out.close()
-        summary = log.close()
-        print(f"event log: {log.path}  summary: {summary}", flush=True)
+        drv.end_trip()
         if times:
             print(f"processed {len(times)} frames, median {np.median(times):.1f} ms, p95 {np.percentile(times, 95):.1f} ms;"
                   f" transitions {mon.sm.history}", flush=True)

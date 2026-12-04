@@ -91,6 +91,13 @@ Rules shared by all layers:
   delta in [2.0, 3.0], share in [0.1, 0.5], window in {60, 120} s. It never changes L2, L3 or the no-face rule.
 - L1's display level for the dashboard is the 120 s share (0–100%) with its threshold, instead of the tank.
 
+### Alerts in the trip log (2026-12-04)
+A trip's alerts are the onsets that reached the driver: L1 of the active arm, L2, L3. The other L1 arms and the
+silent distraction rule are logged (`wakeguard/events/log.py`) but are not alerts. L2/L3 also record how long the
+eye closure lasted. The driver may answer "correct" / "wrong" per alert, during or after the trip (`review`
+records); the answers are stored only, nothing adapts from them yet. When a trip starts and ends, and the web API:
+`docs/ARCHITECTURE.md`.
+
 ### Measured (`ncap.py`, `final.py`; out-of-fold, same awake hours)
 TPR = share of sequences reaching the layer: NTHU-18 sleepy/slowBlink sequences, and UTA drowsy videos
 (self-reported, about 10 min each; the closest match to the KSS-based definitions).
