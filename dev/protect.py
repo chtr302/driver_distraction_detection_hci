@@ -38,6 +38,8 @@ FILES = [  # safety logic, models, and the tests that pin them
     "tests/test_runtime_boundary.py",
     "tests/test_regression.py",
     "tests/test_protected.py",
+    "tests/test_trips_api.py",     # U1 acceptance tests, written by the reviewer
+    "tests/test_calibration.py",   # C1 acceptance tests, written by the reviewer
     "dev/protect.py",
     "dev/hooks/pre-commit",
 ]

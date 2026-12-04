@@ -20,7 +20,9 @@
   "tests/test_runtime_boundary.py": "a214fe4d2e2fc2f90e8a7e3d6c155139f5895b2d0f2b838f521b09e46f77b444",
   "tests/test_regression.py": "dc8b40707c903adb7c311acdb0edb3303b3697ef56fa4c8d473a5e76b37201fe",
   "tests/test_protected.py": "62f5ca2518c42d70917b37330cade67174ea19d6f8a70919b244006d99656556",
-  "dev/protect.py": "9a65d4faf164f18e4d42c1c96c0db554b99248fd56cf248b40b3c333e8c616e0",
+  "tests/test_trips_api.py": "76b46f5bd4306d1853fb64b6ae698d41846ff9305c05523e0b6c43e06d5aadb5",
+  "tests/test_calibration.py": "e4f91f2f4c91ef02d05402bba6ba7fc75b7e9111b7839e52b9706c8589b36768",
+  "dev/protect.py": "87ae86edb3f368571b27f19e5d8e6229d0c9ee3800e88fc3380b7e139212c695",
   "dev/hooks/pre-commit": "f00393d1dd1a15be9cb484a7bf3a32cd592daeddd906bbc7bb2bfd8617cc5342"
  },
  "settings": {

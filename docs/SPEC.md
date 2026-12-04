@@ -56,6 +56,7 @@ Deadline: 20 Dec 2026 (thesis). State on 2026-11-28: branch `refactor/layout`, 1
 | U1 | App backend: trips, reviews, device check | READY after D1-D3 | — | M |
 | U2 | App frontend: shell, home, history, trip detail | after U1 | U1 | M |
 | U3 | App frontend: drivers, calibration, settings, device check | after U2 | U2 | M |
+| C1 | Calibration, quality-gated | NEEDS APPROVAL | — | M |
 
 Parallel-safe: T1, T2, T3, T4, T5 touch disjoint files (see each "Files"); T3 and T1 both read
 `wakeguard/config.py`: T3 owns its edits there, T1 must not edit it.
@@ -248,7 +249,7 @@ Tokens and components: `wakeguard/web/static/ui.css` only (ivory, soft blue, sys
   `user`, `fault`, `trip_end`). There is no trip concept beyond "one app run", and no driver in `trip_start`.
 - Driver profiles: `profiles/<name>.json` (`wakeguard/web/state.Profiles`).
 
-### Decisions this spec assumes (team lead to confirm before U1 starts)
+### Decisions (proposed 2026-11-28; adopted as defaults 2026-12-04 when the team lead asked to build; can be overridden)
 - D1. A trip **starts automatically** when the system reaches MONITORING after calibration, and **ends** on the
   "Kết thúc chuyến" button, on app shutdown, or when the driver changes. A new trip starts at the next calibration.
 - D2. The old dashboard page is replaced by the new app at `/` (no legacy page kept).
@@ -282,6 +283,36 @@ reviewer before the task starts; read-only for the session).
 review append, review of a finished trip, unknown device items, 400 on bad ids/values); whole suite + golden replay
 pass in the pre-commit hook; `python -m wakeguard.app --video <S04> --seconds 150` produces one trip file with the
 L1 alert and `GET /api/trips` lists it.
+
+### C1. Calibration, quality-gated (proposed 2026-12-04, team lead to approve)
+**Why.** Today calibration is "the first 30 s, restart if a face is in < 50% of frames": blinks, a glance at the
+mirror, a dark cabin or a squint all go into the driver's baseline and the GRU offset. A bad baseline shifts every
+later score: too low gives false alarms, too high hides real drowsiness. Face ID's lesson kept here: count only good
+frames, show the driver what is wrong, never accept a bad reference silently. Not kept: the pose ring (head range is
+not used by any accepted rule yet).
+
+**Rule.**
+- A frame is **good** when all gates pass: face found; face large enough (inter-ocular distance ≥ TBD px, measured on
+  own sessions); head steady and roughly toward the camera (pose within ±8° of the running median of this calibration,
+  and |yaw| < 30°; an absolute "straight" test would fail for any camera mounted off-axis); eyes open (not closed by
+  the closure rule with the population baseline); brightness 40-220 (`wakeguard/calibration/quality.py`).
+- Calibration completes after **20 s of good frames**, within at most **60 s**. Progress shown = good seconds / 20.
+- Baseline (13 raw features) = median over good frames only. GRU: all frames are replayed in order (the GRU needs a
+  continuous sequence) but the offset = median of z over **good frames only**.
+- Timeout without 20 good seconds: calibration fails with the gate that failed most often, as a Vietnamese message
+  ("Thiếu sáng", "Hãy nhìn thẳng", "Không thấy mặt", ...); the driver retries. Never fall back to a bad reference.
+- L2/L3 keep running during calibration with population baselines (unchanged).
+
+**Files (owned):** `wakeguard/calibration/session.py` (new: gates, progress, result), `wakeguard/monitor.py`,
+`wakeguard/model/gru_alarm.py` (**protected**: offset over a frame mask; its own `safety:` commit for approval),
+`wakeguard/config.py` (CALIB_* constants), `tests/test_calibration.py` (written by the reviewer first),
+`docs/design/scoring-water-tank.md` or a new `docs/design/calibration.md` (the rule above with measured numbers).
+**Status for the app:** `FrameOut` gains `calib_progress`, `calib_gates` (each gate ok / failing now) and
+`calib_failed_reason`; U1 exposes them in `/api/status`.
+**Acceptance.** Unit tests (blinks and head turns excluded from the baseline; progress only on good frames; timeout
+names the main failing gate); replay of the 10 own sessions (`data/raw/VPMT`): share calibrated within 60 s and the
+time it takes, reported in the doc; golden fixtures regenerated in a separate commit (calibration now ends at a
+different time) with the before/after difference explained.
 
 ### U2. Frontend shell + Trang chủ + Lịch sử + Chi tiết chuyến (after U1)
 **Files (owned):** `wakeguard/web/app.html`, `wakeguard/web/static/app.js`, `wakeguard/web/static/app.css`
