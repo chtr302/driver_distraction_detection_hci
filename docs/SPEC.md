@@ -56,7 +56,7 @@ Deadline: 20 Dec 2026 (thesis). State on 2026-11-28: branch `refactor/layout`, 1
 | U1 | App backend: trips, reviews, device check | READY after D1-D3 | — | M |
 | U2 | App frontend: shell, home, history, trip detail | after U1 | U1 | M |
 | U3 | App frontend: drivers, calibration, settings, device check | after U2 | U2 | M |
-| C1 | Calibration, quality-gated | NEEDS APPROVAL | — | M |
+| C1 | Calibration, quality-gated | READY (parallel with U1) | — | M |
 
 Parallel-safe: T1, T2, T3, T4, T5 touch disjoint files (see each "Files"); T3 and T1 both read
 `wakeguard/config.py`: T3 owns its edits there, T1 must not edit it.
@@ -284,7 +284,7 @@ review append, review of a finished trip, unknown device items, 400 on bad ids/v
 pass in the pre-commit hook; `python -m wakeguard.app --video <S04> --seconds 150` produces one trip file with the
 L1 alert and `GET /api/trips` lists it.
 
-### C1. Calibration, quality-gated (proposed 2026-12-04, team lead to approve)
+### C1. Calibration, quality-gated (approved by the team lead 2026-12-04)
 **Why.** Today calibration is "the first 30 s, restart if a face is in < 50% of frames": blinks, a glance at the
 mirror, a dark cabin or a squint all go into the driver's baseline and the GRU offset. A bad baseline shifts every
 later score: too low gives false alarms, too high hides real drowsiness. Face ID's lesson kept here: count only good
@@ -307,6 +307,10 @@ not used by any accepted rule yet).
 `wakeguard/model/gru_alarm.py` (**protected**: offset over a frame mask; its own `safety:` commit for approval),
 `wakeguard/config.py` (CALIB_* constants), `tests/test_calibration.py` (written by the reviewer first),
 `docs/design/scoring-water-tank.md` or a new `docs/design/calibration.md` (the rule above with measured numbers).
+**Shared edges with U1 (they run in parallel):** C1 owns `wakeguard/monitor.py`; U1 owns `wakeguard/app.py`,
+`wakeguard/web/*`, `wakeguard/events/*`. `Monitor.step` gains an optional `brightness=None` (None = light gate
+passes); C1 may change only that one call in `app.py` to pass `brightness(img)`. U1 copies `calib_gates` and
+`calib_failed_reason` into `/api/status` with `getattr(out, name, None)`, so it works before and after C1.
 **Status for the app:** `FrameOut` gains `calib_progress`, `calib_gates` (each gate ok / failing now) and
 `calib_failed_reason`; U1 exposes them in `/api/status`.
 **Acceptance.** Unit tests (blinks and head turns excluded from the baseline; progress only on good frames; timeout
