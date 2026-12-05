@@ -223,10 +223,11 @@ class Driver:
         elif a == "recalibrate":
             self.mon.recalibrate(t)
         elif a == "select_profile":
+            new = self.profiles.load(act["name"])  # may refuse (name clash): then nothing below has happened
+            self.profiles.save(new)
             if act["name"] != driver_before:
                 self._flush_reviews()  # they belong to the driver of this trip
-            self.profile = self.profiles.load(act["name"])
-            self.profiles.save(self.profile)
+            self.profile = new
             self._load_bandit()
             self.mon.recalibrate(t)  # a new driver needs their own baseline and offset
         info = {k: v for k, v in act.items() if k != "action"}
@@ -262,38 +263,40 @@ def main() -> None:
     mon = Monitor()
     t0 = time.monotonic()
     now = lambda: time.monotonic() - t0  # noqa: E731
-    out = Annunciator()
-    out.start(clock=now)
-    shared, profiles = Shared(), Profiles()
-    drv = Driver(mon, profiles, a.profile, a.mute, source=a.video or a.backend)
 
     def stop(*_):  # systemd stops the service with SIGTERM: end the trip as on Ctrl+C
         raise KeyboardInterrupt
-    signal.signal(signal.SIGTERM, stop)
-    if not a.no_web:
-        from wakeguard.web.server import serve
-        serve(shared, profiles, a.host, a.port)
-        print(f"dashboard: http://{'localhost' if a.host == '0.0.0.0' else a.host}:{a.port}/", flush=True)
-
-    cam.start()
-    first = None
-    while first is None and now() < 3.0:  # self-test: models loaded above; the camera must deliver a frame
-        first = cam.read()
-    io_ok = out.self_test(clock=now)
-    reason = "" if first is not None and io_ok else ("no camera frame in 3 s" if first is None else "LED/buzzer driver")
-    shared.set_outputs(io_ok, simulated=isinstance(out.driver, MockDriver))
-    mon.start(now(), self_test_ok=first is not None and io_ok, reason=reason)
-    print(f"self-test {'passed' if not reason else 'FAILED: ' + reason} (outputs: {type(out.driver).__name__}); "
-          f"calibrating: look ahead, stay awake for {C.CALIB_S:.0f} s", flush=True)
-
-    next_t, last_frame_t, last_print = now(), now(), -1.0
-    last_preview = -1.0
-    stalled = False
-    times: list[float] = []
-    cv2 = None
-    if a.show:
-        import cv2
+    signal.signal(signal.SIGTERM, stop)  # before the outputs start: from then on, every exit goes through finally
+    out = Annunciator()
+    out.start(clock=now)
+    drv: Driver | None = None
+    times: list[float] = []  # read by finally, so it must exist before try
     try:
+        shared, profiles = Shared(), Profiles()
+        drv = Driver(mon, profiles, a.profile, a.mute, source=a.video or a.backend)
+
+        if not a.no_web:
+            from wakeguard.web.server import serve
+            serve(shared, profiles, a.host, a.port)
+            print(f"dashboard: http://{'localhost' if a.host == '0.0.0.0' else a.host}:{a.port}/", flush=True)
+
+        cam.start()
+        first = None
+        while first is None and now() < 3.0:  # self-test: models loaded above; the camera must deliver a frame
+            first = cam.read()
+        io_ok = out.self_test(clock=now)
+        reason = "" if first is not None and io_ok else ("no camera frame in 3 s" if first is None else "LED/buzzer driver")
+        shared.set_outputs(io_ok, simulated=isinstance(out.driver, MockDriver))
+        mon.start(now(), self_test_ok=first is not None and io_ok, reason=reason)
+        print(f"self-test {'passed' if not reason else 'FAILED: ' + reason} (outputs: {type(out.driver).__name__}); "
+              f"calibrating: look ahead, stay awake for {C.CALIB_S:.0f} s", flush=True)
+
+        next_t, last_frame_t, last_print = now(), now(), -1.0
+        last_preview = -1.0
+        stalled = False
+        cv2 = None
+        if a.show:
+            import cv2
         while a.seconds <= 0 or now() < a.seconds:
             fr = cam.read()
             t = now()
@@ -338,7 +341,11 @@ def main() -> None:
                 except Exception as e:  # noqa: BLE001  the optional preview must never stop the monitor
                     print(f"preview failed: {type(e).__name__}: {e}", flush=True)
             times.append(ms)
-            drv.note_frame(o, ms)
+            try:
+                drv.note_frame(o, ms)
+            except Exception as e:  # noqa: BLE001  e.g. disk full: logging must never stop the monitor
+                if t - last_print >= 1.0:
+                    print(f"trip log/profile write failed: {type(e).__name__}: {e}", flush=True)
             shared.publish(o, fps=mon.rules.health.fps, ms=float(np.median(times[-24:])), muted=drv.muted,
                            profile=drv.profile["name"], calib_progress=mon.calibration_progress,
                            trip=drv.trip_status(t), learning=drv.learning_status())
@@ -365,7 +372,9 @@ def main() -> None:
         # even if the one before fails.
         signal.signal(signal.SIGTERM, signal.SIG_IGN)
         signal.signal(signal.SIGINT, signal.SIG_IGN)
-        for step in (out.close, drv.end_trip, cam.stop, face.close):
+        for step in (out.close, drv.end_trip if drv else None, cam.stop, face.close):
+            if step is None:
+                continue
             try:
                 step()
             except Exception as e:  # noqa: BLE001

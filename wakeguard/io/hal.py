@@ -169,7 +169,9 @@ class Annunciator:
         self._stop.set()
         if self._thread is not None:
             self._thread.join(timeout=1)
-        with self._lock:
-            self.driver.set_buzzer(0.0, False)
-            self.driver.set_led(0.0, "off")
-        self.driver.close()
+        try:
+            with self._lock:
+                self.driver.set_buzzer(0.0, False)
+                self.driver.set_led(0.0, "off")
+        finally:
+            self.driver.close()  # also puts every pin back to its silent level

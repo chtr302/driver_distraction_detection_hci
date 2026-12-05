@@ -114,7 +114,7 @@ class Shared:
             raise ValueError(f"unexpected field(s) for {action}: {', '.join(sorted(extra))}")
         if action == "feedback" and info.get("value") not in FEEDBACK:
             raise ValueError("feedback value must be 'useful' or 'false_alarm'")
-        if action == "select_profile" and not NAME_RE.match(str(info.get("name", ""))):
+        if action == "select_profile" and not (isinstance(info.get("name"), str) and NAME_RE.match(info["name"])):
             raise ValueError("profile name: 1-32 letters, digits, space, . _ -")
         if action == "review":
             if info.get("value") not in trips.REVIEWS:
@@ -166,6 +166,10 @@ class Shared:
             return dict(self._snap)
 
 
+class ProfileClash(ValueError):
+    """Two names map to one file (spaces become "_"): the other driver's profile must not be touched."""
+
+
 class Profiles:
     """Driver profiles: one JSON file per driver (name, created, trips, last baseline). Why: a car may have several
     drivers, and calibration, offsets and later the RL posterior belong to one person; the wrong profile could hide
@@ -184,24 +188,44 @@ class Profiles:
         out = []
         for p in sorted(self.folder.glob("*.json")):
             try:
-                out.append(json.loads(p.read_text(encoding="utf-8"))["name"])
-            except (ValueError, KeyError):
+                prof = json.loads(p.read_text(encoding="utf-8"))
+                if isinstance(prof, dict) and isinstance(prof.get("name"), str):
+                    out.append(prof["name"])
+            except (OSError, ValueError):
                 continue
         return out
 
     def load(self, name: str) -> dict:
-        """The driver's profile, or a new one. A damaged file (power cut while writing, before saves were atomic, or
-        edited by hand) is moved aside as *.corrupt-<time> and replaced: a bad file must never stop the monitor."""
+        """The driver's profile, or a new one.
+        - Unreadable file (power cut while writing before saves were atomic, edited by hand): moved aside as
+          *.corrupt-<time>[-n] and replaced; if even that fails, a new profile is used. It must never stop the monitor.
+        - Readable file of another name ("An Nguyen" vs "An_Nguyen" share a file): ProfileClash, the file is left
+          untouched (moving it aside lost that driver's trips and RL posterior, code review 2026-12-05)."""
         p = self._path(name)
-        if p.exists():
-            try:
-                prof = json.loads(p.read_text(encoding="utf-8"))
-                if isinstance(prof, dict) and prof.get("name") == name:
-                    return prof
-            except (OSError, ValueError):
-                pass
-            p.rename(p.with_name(p.name + time.strftime(".corrupt-%Y%m%d_%H%M%S")))
-            print(f"profile {name}: damaged file moved aside, starting a new profile", flush=True)
+        if not p.exists():
+            return self._new(name)
+        try:
+            prof = json.loads(p.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            prof = None
+        if isinstance(prof, dict) and isinstance(prof.get("name"), str):
+            if prof["name"] == name:
+                return prof
+            raise ProfileClash(f"name {name!r} clashes with existing profile {prof['name']!r}")
+        stamp = time.strftime("%Y%m%d_%H%M%S")
+        for n in range(100):
+            aside = p.with_name(f"{p.name}.corrupt-{stamp}" + (f"-{n}" if n else ""))
+            if not aside.exists():
+                break
+        try:
+            p.rename(aside)
+            print(f"profile {name}: damaged file moved to {aside.name}, starting a new profile", flush=True)
+        except OSError as e:
+            print(f"profile {name}: damaged file could not be moved ({e}), starting a new profile", flush=True)
+        return self._new(name)
+
+    @staticmethod
+    def _new(name: str) -> dict:
         return {"name": name, "created": time.strftime("%Y-%m-%dT%H:%M:%S"), "trips": 0}
 
     def save(self, prof: dict) -> None:

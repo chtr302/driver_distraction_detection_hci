@@ -45,10 +45,62 @@ def test_damaged_profile_is_moved_aside(tmp_path):
     assert pr.list() == []
 
 
-def test_profile_of_another_name_is_not_trusted(tmp_path):
+def test_name_clash_leaves_the_other_profile_untouched(tmp_path):
+    # "An Nguyen" and "An_Nguyen" share An_Nguyen.json; the first fix moved it aside and lost the RL posterior
+    from wakeguard.web.state import ProfileClash
     pr = Profiles(tmp_path)
-    (tmp_path / "An.json").write_text(json.dumps({"name": "Binh"}), encoding="utf-8")
+    pr.save({"name": "An Nguyen", "trips": 7, "bandit": {"arms": {}}})
+    with pytest.raises(ProfileClash):
+        pr.load("An_Nguyen")
+    assert pr.load("An Nguyen")["trips"] == 7 and pr.list() == ["An Nguyen"]
+
+
+def test_two_damaged_files_in_one_second_both_kept(tmp_path):
+    pr = Profiles(tmp_path)
+    for _ in range(2):
+        (tmp_path / "An.json").write_text("{", encoding="utf-8")
+        pr.load("An")
+    assert len(list(tmp_path.glob("An.json.corrupt-*"))) == 2
+
+
+def test_damaged_file_that_cannot_be_moved_still_gives_a_profile(tmp_path, monkeypatch):
+    from pathlib import Path
+    pr = Profiles(tmp_path)
+    (tmp_path / "An.json").write_text("{", encoding="utf-8")
+    monkeypatch.setattr(Path, "rename", lambda self, target: (_ for _ in ()).throw(OSError("read-only")))
     assert pr.load("An")["name"] == "An"
+
+
+def test_list_skips_files_that_are_not_profiles(tmp_path):
+    pr = Profiles(tmp_path)
+    (tmp_path / "a.json").write_text("[]", encoding="utf-8")
+    (tmp_path / "b.json").write_text('{"x": 1}', encoding="utf-8")
+    pr.save({"name": "An"})
+    assert pr.list() == ["An"]
+
+
+@pytest.mark.parametrize("name", [True, 123, None, ["An"]])
+def test_profile_name_must_be_text(name):
+    with pytest.raises(ValueError):
+        Shared().post("select_profile", name=name)
+
+
+def test_close_releases_pins_even_if_silencing_fails():
+    from wakeguard.io.hal import Annunciator, MockDriver
+
+    class Broken(MockDriver):
+        closed = False
+
+        def set_buzzer(self, t, on):
+            raise RuntimeError("gpio gone")
+
+        def close(self):
+            Broken.closed = True
+
+    a = Annunciator(Broken())
+    with pytest.raises(RuntimeError):
+        a.close()
+    assert Broken.closed
 
 
 def test_save_is_atomic_and_leaves_no_temp(tmp_path):
