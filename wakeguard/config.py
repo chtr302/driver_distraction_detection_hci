@@ -61,6 +61,15 @@ L1_REFRACTORY_S = 300.0
 L1_DISPLAY_S = 300.0         # message stays until acknowledged or this long
 L1_BOUNDS = {"window_s": (60.0, 120.0), "delta": (2.0, 3.0), "share": (0.1, 0.5)}
 
+# Per-driver adaptation (wakeguard/learning): a bandit names which L1 arm sounds on a trip; it changes nothing else.
+RL_ENABLED = True            # False: always arm A2
+RL_PRIOR = {"A1": (5, 5), "A2": (7, 3), "A3": (5, 5), "A4": (5, 5)}  # Beta(alpha, beta); A2 favoured
+RL_MC_DRAWS = 2000           # draws behind the logged selection probabilities
+RL_WINDOW_S = 300.0          # an arm "fired" if it had an onset this close to the alert or eye closure
+# Rewards (arm fired, arm silent). Provisional (2026-12-05): not fitted, not the table of lab/eval/rl_sim.py
+RL_REWARD_REVIEW = {"correct": (1, 0), "wrong": (-1, 1)}
+RL_REWARD_CLOSURE = (1, -1)  # L2/L3 onset, looking back only
+
 # L2 microsleep / L3 sleep: continuous closure; cannot be muted
 L2_CLOSED_S = 2.0
 L2_OPEN_CLEAR_S = 1.0        # eyes open this long ends the alert

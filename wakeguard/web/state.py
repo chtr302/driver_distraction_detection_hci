@@ -51,7 +51,7 @@ class Shared:
             self._outputs = item
 
     def publish(self, out, *, fps: float, ms: float, muted: bool, profile: str, calib_progress: float,
-                trip: dict | None = None) -> None:
+                trip: dict | None = None, learning: dict | None = None) -> None:
         c = out.command
         with self._cond:
             self.seq += 1
@@ -68,6 +68,7 @@ class Shared:
                 "profile": profile, "calib_progress": round(calib_progress, 3),
                 "calib_gates": getattr(out, "calib_gates", None),
                 "calib_failed_reason": getattr(out, "calib_failed_reason", None), **self._trip_fields(trip),
+                "learning": learning,
             }
             self._published = time.monotonic()
             self._cond.notify_all()

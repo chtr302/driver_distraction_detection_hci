@@ -1,10 +1,11 @@
 ---
 status: draft
-last-reviewed: 2026-12-04
+last-reviewed: 2026-12-05
 ---
 # Per-driver adaptation (reinforcement learning)
 
-State: **simulated offline only** (`lab/eval/rl_sim.py`). Nothing of this is in the runtime; the product sounds arm A2.
+State: **in the product since 2026-12-05** (T8, `wakeguard/learning/bandit.py`, see "Runtime (T8)"), simulated
+offline before that (`lab/eval/rl_sim.py`). The runtime reward weights differ from the simulated ones.
 Replaces the water-tank proposal of 2026-11-06.
 
 ## Scope
@@ -29,7 +30,7 @@ All four run on every frame; only the chosen one sounds, so one feedback tells w
 
 (`lab/eval/alert_eval/ncap.py`, out-of-fold, 12.3 awake hours including SUST.)
 
-## Rewards
+## Rewards (as simulated; the runtime table is under "Runtime (T8)")
 "Fired" = the arm had an onset within 300 s of the sounding alert (before or after, so the product would apply the
 update 300 s later).
 
@@ -115,6 +116,41 @@ A2 in the product.** Revisit when drives longer than 1 h with real driver feedba
 - With all rewards one person never settles (UTA36), a definition edge: two alerts exactly 300 s apart
   count as two episodes in the ground truth but fall within the +-300 s online matching.
 
+## Runtime (T8)
+The team lead asked for the bandit in the product (2026-12-05), overriding the recommendation above. The limits above
+still apply: nothing shows yet that it helps a driver.
+
+- **Choice.** At each trip start one Thompson sample over A1-A4 sets the sounding arm, before the trip log opens
+  (`trip_start.active_arm`). The log gets `{"type": "rl_choice", "arm", "probs"}`; `probs` are the selection
+  probabilities from 2000 Monte Carlo draws, kept so another policy can be evaluated offline.
+- **State.** Per driver, in `profiles/<name>.json` under `"bandit"`: `{"arms": {name: [alpha, beta]}, "updates"}`.
+  Loaded when the profile is selected, saved after each update. A missing or damaged entry means the prior
+  (`RL_PRIOR`: A2 Beta(7, 3), others Beta(5, 5)). Delete the entry to reset a driver.
+- **Rewards** (`wakeguard/config.py` `RL_REWARD_*`). **Provisional**: not fitted, and not the simulated table (a miss
+  costs 1 here, 5 there), so the settling times and the in-sample comparison above do not carry over.
+
+| Signal | Arm fired | Arm silent | "Fired" means an onset |
+|---|---|---|---|
+| Review "correct" of an L1 alert | +1 | 0 | within +-300 s of the alert |
+| Review "wrong" of an L1 alert | -1 | +1 | within +-300 s of the alert |
+| L2/L3 closure alert (once per alert, no button) | +1 | -1 | in the 300 s before it |
+
+- **When.** A review given during the trip is applied 300 s after the alert, or at trip end if that comes first.
+  A review after the trip counts at once; there is no EMA or "L2 follows" validation. The same answer twice counts
+  once; a changed answer takes the earlier update back. The update goes to the driver of that trip. Reviews of L2/L3
+  alerts and the `feedback` action (useful / false_alarm) do not move the posterior.
+- **Log.** `{"type": "rl_update", "reason": "closure" | "review_correct" | "review_wrong", "arms": {name: reward},
+  "posterior": ...}`, plus `alert_id`, `value` and `reverted` for reviews. After a trip it is appended to that trip's
+  file, without `t`.
+- **Status.** `/api/status` has `learning = {"arm", "probs", "updates"}`.
+- **Safety.** The bandit returns only a name in `DEFAULT_ARMS` (clamped to `L1_BOUNDS`); it has no path to L2/L3,
+  closure, arbiter or mute rules (`tests/test_bandit.py` checks L2 at 2.0 s and L3 at 3.0 s with each arm active).
+  A failed update is printed and the monitor keeps running. `RL_ENABLED = False`: always A2, nothing learned.
+- **Limits.** A driver with no feedback gets A4 (lowest reach) on about 11% of trips. A closure early in a trip counts
+  arms as silent although their window (60 or 120 s, half with a face) may not have filled. Onsets of an earlier trip
+  do not count, while the arms' 300 s refractory runs on across trips. A review still waiting for its window is lost
+  for learning if the power is cut (the review itself stays in the log).
+
 ## Open questions (team lead)
 - The reward table weighs a miss 5x a false alarm and therefore prefers A1 (ground truth total: A1 -455, A3 -977,
   A2 -1375, A4 -1899), while A2 was chosen for a budget of 0.5 false alerts/h. Which one states what we want? Either
@@ -122,5 +158,4 @@ A2 in the product.** Revisit when drives longer than 1 h with real driver feedba
 - "Báo sai" validation: at the moment of the alert the EMA is above delta by construction, so an immediate press is
   always rejected (valid false-alarm events over all arms: 0 of 23 at 0 s, 8 at 10 s, 15 at 30 s). The rule needs a
   stated waiting time or another test.
-- If RL is built later (SPEC T8): log every alert with the chosen arm and its selection probability so another policy
-  can be evaluated offline, and decide whether exploration may sound A4 (lowest reach) for a driver with no feedback.
+- Decide whether exploration may sound A4 (lowest reach) for a driver with no feedback (it does today).
