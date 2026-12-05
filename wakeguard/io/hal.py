@@ -2,7 +2,8 @@
 
 Annunciator turns Commands into LED + buzzer states. It is driven by time values passed in (update/tick), so tests
 replay exact timings without hardware; live, `start()` runs a 10 ms ticker thread.
-Drivers do the pin work: GpioDriver (Pi, RGB LED + buzzer, all active-low), MockDriver (records every change).
+Drivers do the pin work: GpioDriver (Pi, RGB LED active-low, buzzer active-high through a MOSFET by default),
+MockDriver (records every change).
 Rules kept here, whatever the layer above asks:
   - a command with mutable=False sounds even when muted (L2/L3, distraction, CLAUDE.md: critical cannot be muted);
   - a continuous pattern beats a chime; a chime waits only while nothing continuous is sounding, else it is dropped.
@@ -42,20 +43,26 @@ class MockDriver:
 
 
 class GpioDriver:
-    """Raspberry Pi: RGB LED + buzzer on BCM pins (wakeguard/config.py), active-low (LOW = on)."""
+    """Raspberry Pi: RGB LED + buzzer on BCM pins (wakeguard/config.py). LEDs are active-low (LOW = on). The buzzer
+    is active-high when C.BUZZER_ACTIVE_HIGH (MOSFET module; undriven = silent), else active-low."""
 
-    def __init__(self):
+    def __init__(self, buzzer_active_high: bool | None = None):
         import RPi.GPIO as GPIO  # only on the Pi
         self.G = GPIO
         GPIO.setmode(GPIO.BCM)
         GPIO.setwarnings(False)
         self.pins = {"r": C.GPIO_LED_RED, "g": C.GPIO_LED_GREEN, "b": C.GPIO_LED_BLUE, "buzzer": C.GPIO_BUZZER}
-        for pin in self.pins.values():
-            GPIO.setup(pin, GPIO.OUT, initial=GPIO.HIGH)
+        high = C.BUZZER_ACTIVE_HIGH if buzzer_active_high is None else buzzer_active_high
+        self.active_high = {"r": False, "g": False, "b": False, "buzzer": high}
+        for key, pin in self.pins.items():
+            GPIO.setup(pin, GPIO.OUT, initial=self._level(key, False))
         self.led, self.buzzer = "off", False
 
+    def _level(self, key: str, on: bool):
+        return self.G.HIGH if on == self.active_high[key] else self.G.LOW
+
     def _out(self, key: str, on: bool) -> None:
-        self.G.output(self.pins[key], self.G.LOW if on else self.G.HIGH)
+        self.G.output(self.pins[key], self._level(key, on))
 
     def set_led(self, t: float, color: str) -> None:
         if color != self.led:
@@ -71,8 +78,8 @@ class GpioDriver:
             self.buzzer = on
 
     def close(self) -> None:
-        for pin in self.pins.values():
-            self.G.output(pin, self.G.HIGH)
+        for key in self.pins:
+            self._out(key, False)
         self.G.cleanup()
 
 

@@ -39,6 +39,8 @@ GPIO_LED_RED = 17     # Đỏ
 GPIO_LED_GREEN = 27   # Xanh lá (Kết hợp với Đỏ ra Vàng)
 GPIO_LED_BLUE = 22    # Xanh dương
 GPIO_BUZZER = 23      # Còi báo
+BUZZER_ACTIVE_HIGH = True  # buzzer switched by a MOSFET module (MKE-M06): HIGH = sound, and with no drive
+                           # (boot, crash, power-off) the gate falls low and it stays silent; LEDs stay active-low
 
 # --- ALERT RULES (docs/design/scoring-water-tank.md "Proposed rule", 2026-11-23) ---
 FPS = 12                     # processing rate, the GRU's training rate
