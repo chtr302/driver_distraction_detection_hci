@@ -1,6 +1,6 @@
 /* Palette and type approved by the team lead 2026-11-28: warm ivory, soft blue accent, system sans; meaningful
    colours only blue (normal / actions), amber (drowsy), red (microsleep). Contrast checked >= 4.5:1 for text.
-   WakeGuard UI kit, shared by the product dashboard (wakeguard/web) and the data collector (lab/collect).
+   E05_DDD UI kit, shared by the product dashboard (wakeguard/web) and the data collector (lab/collect).
    Why one file: the two pages must look and behave alike (team lead, 2026-11-24). Tokens and components come
    unchanged from the collector page; product-only pieces are at the end. Light/dark follows the OS; a page may
    force a theme with <html data-theme="dark|light"> (the car dashboard forces dark at night). */

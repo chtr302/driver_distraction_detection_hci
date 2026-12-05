@@ -1,4 +1,4 @@
-/* WakeGuard product app (docs/SPEC.md "1b. Product app"). Vanilla JS, no build step, no external files: the Pi is
+/* E05_DDD product app (docs/SPEC.md "1b. Product app"). Vanilla JS, no build step, no external files: the Pi is
    offline. Hash routes; each view builds its skeleton once and then only rewrites the parts that changed, so the
    ~4 status updates per second do not swallow taps or typing. */
 'use strict';
@@ -175,7 +175,7 @@ function recalibrate() {
 /* ---------- views: {title(), tab, build(), update()} ---------- */
 const views = {
   home: {
-    tab: 'home', title: () => wide.matches ? 'Chuyến hiện tại' : 'WakeGuard', pill: () => connPill('home-pill'),
+    tab: 'home', title: () => wide.matches ? 'Chuyến hiện tại' : 'E05_DDD', pill: () => connPill('home-pill'),
     build: () => `<div class="home">
       <div class="home-grid"><div id="hero"></div><div class="stats" id="stats"></div></div>
       <div class="home-main">

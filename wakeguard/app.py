@@ -1,4 +1,4 @@
-"""WakeGuard product app: camera -> face -> Monitor (calibration, GRU, rules, state machine) -> LED / buzzer.
+"""E05_DDD product app: camera -> face -> Monitor (calibration, GRU, rules, state machine) -> LED / buzzer.
 
     python -m wakeguard.app                          # laptop webcam (dev), console status once per second
     python -m wakeguard.app --backend rpicam         # Pi camera
@@ -339,7 +339,7 @@ def main() -> None:
                        "white": (255, 255, 255)}[o.command.led]
                 cv2.rectangle(bgr, (0, 0), (w, 40), col, -1)
                 cv2.putText(bgr, f"{o.state} {o.command.kind}", (10, 28), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (0, 0, 0), 2)
-                cv2.imshow("WakeGuard", bgr)
+                cv2.imshow("E05_DDD", bgr)
                 key = cv2.waitKey(1) & 0xFF
                 if key == ord("q"):
                     break

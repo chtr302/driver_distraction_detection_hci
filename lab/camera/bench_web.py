@@ -15,7 +15,7 @@ import cv2
 
 PAGE = """<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>WakeGuard Bench</title>
+<title>E05_DDD Bench</title>
 <style>
   :root { --bg:#111; --fg:#eee; --muted:#999; --open:#2e7d32; --closed:#c62828; --ready:#f9a825; --panel:#1c1c1c; }
   body { margin:0; background:var(--bg); color:var(--fg); font:16px system-ui, sans-serif; }

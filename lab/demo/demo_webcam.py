@@ -246,7 +246,7 @@ def main() -> None:
                   "mark": mark, "calib_face": np.mean([c[0] is not None for c in calib]) if calib else 0.0}
             canvas = np.zeros((max(WIN_H, h), w, 3), np.uint8)
             canvas[:h] = view
-            cv2.imshow("WakeGuard GRU v3", np.hstack([canvas, draw_panel(canvas.shape[0], st)]))
+            cv2.imshow("E05_DDD GRU v3", np.hstack([canvas, draw_panel(canvas.shape[0], st)]))
             key = cv2.waitKey(1) & 0xFF
             if key == ord("q"):
                 break

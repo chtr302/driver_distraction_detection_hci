@@ -1,6 +1,6 @@
 # Data Collection Guide
 
-This document outlines the standard procedure for collecting high-quality training data for the WakeGuard model.
+This document outlines the standard procedure for collecting high-quality training data for the E05_DDD model.
 
 ## Objective
 To create a robust dataset that covers various lighting conditions, head angles, and fatigue states. The model is only as good as the data provided.

@@ -2,7 +2,7 @@
 status: draft (awaiting team lead approval)
 last-reviewed: 2026-11-28
 ---
-# WakeGuard: implementation spec for the remaining work
+# E05_DDD: implementation spec for the remaining work
 
 Audience: coding sessions (Claude Sonnet) that implement one task each, and the team lead who approves them.
 Deadline: 20 Dec 2026 (thesis). State on 2026-11-28: branch `refactor/layout`, 10 commits not yet pushed or merged.

@@ -1,4 +1,4 @@
-# WakeGuard
+# E05_DDD
 An embedded system for real-time, intelligent driver drowsiness and distraction detection.
 
 ## Project Philosophy
