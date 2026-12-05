@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Cấu tạo một ô GRU</title>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500;600&family=Noto+Serif:ital@0;1&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --color-paper: #faf9f5; --color-ink: #141413; --color-muted: #6b6a65; --color-accent: #3f78ab; /* app tokens: wakeguard/web/static/ui.css */
+      --font-sans: 'Geist', system-ui, sans-serif;
+      --font-serif: 'Instrument Serif', 'Noto Serif', serif;
+      --font-mono: 'Geist Mono', ui-monospace, monospace;
+    }
+    body { font-family: var(--font-sans); background: var(--color-paper); color: var(--color-ink); min-height: 100vh;
+      display: flex; align-items: center; justify-content: center; padding: 3rem 2rem; }
+    .frame { max-width: 1200px; width: 100%; }
+    .diagram-container { width: 100%; overflow-x: auto; }
+    .eyebrow { font-family: var(--font-mono); font-size: 0.66rem; font-weight: 500; letter-spacing: 0.18em;
+      text-transform: uppercase; color: var(--color-muted); margin-bottom: 0.5rem; }
+    h1 { font-family: var(--font-serif); font-size: clamp(1.5rem, 2.4vw + 0.75rem, 2rem); font-weight: 400;
+      letter-spacing: -0.02em; line-height: 1.15; margin-bottom: 1.5rem; }
+    svg { width: 100%; min-width: 1040px; display: block; }
+    @media print { .diagram-container { overflow-x: visible; } svg { min-width: 0; } }
+  </style>
+</head>
+<body>
+  <div class="frame">
+    <div class="diagram-container">
+      <svg viewBox="0 0 1040 556" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="fig-1-gru-cell-title fig-1-gru-cell-desc">
+        <title id="fig-1-gru-cell-title">Cấu tạo một ô GRU</title>
+        <desc id="fig-1-gru-cell-desc">Trạng thái trước và đầu vào được ghép để tính cổng đặt lại và cổng cập nhật; cổng đặt lại tạo trạng thái ứng viên, cổng cập nhật trộn trạng thái cũ với trạng thái ứng viên thành trạng thái mới.</desc>
+        <defs>
+          <marker id="arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#6b6a65"/></marker>
+          <marker id="arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#3f78ab"/></marker>
+          <marker id="arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#33689a"/></marker>
+        </defs>
+        <rect width="100%" height="100%" fill="#faf9f5"/>
+
+        <!-- ===== report header: team | figure title | school logo ===== -->
+        <text x="30" y="40" fill="#6b6a65" font-size="11" font-weight="500" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.14em">E05_DDD</text>
+        <text x="520" y="42" fill="#141413" font-size="22" font-family="'Instrument Serif', 'Noto Serif', serif" text-anchor="middle">Cấu tạo một ô GRU</text>
+        <!-- LOGO PTIT: placeholder until the official logo file is provided -->
+        <!-- official PTIT logo (docs/diagrams/report/assets/logo-ptit.png, from the team lead), embedded so the file works offline -->
+        <image id="logo-ptit" x="962" y="12" width="48" height="48" href="data:image/png;base64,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"/>
+        <line x1="30" y1="68" x2="1010" y2="68" stroke="#141413" stroke-width="0.8"/>
+
+        <g transform="translate(0,16)">
+
+        <!-- ===== arrows first ===== -->
+        <!-- memory path: h(t-1) straight to the mix (focal) -->
+        <line x1="168" y1="128" x2="690" y2="128" stroke="#3f78ab" stroke-width="1.6" marker-end="url(#arrow-accent)"/>
+        <!-- h(t-1) -> concat -->
+        <path d="M 104 156 V 240 Q 104 248 112 248 H 230" fill="none" stroke="#6b6a65" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <!-- x_t -> concat -->
+        <path d="M 168 380 H 288 Q 296 380 296 372 V 294" fill="none" stroke="#6b6a65" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <!-- concat -> r -->
+        <path d="M 360 248 H 388 Q 396 248 396 240 V 236 Q 396 228 404 228 H 430" fill="none" stroke="#6b6a65" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <!-- concat -> z -->
+        <path d="M 360 272 H 400 Q 408 272 408 280 V 324 Q 408 332 416 332 H 430" fill="none" stroke="#6b6a65" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <!-- r -> candidate -->
+        <line x1="592" y1="228" x2="702" y2="228" stroke="#6b6a65" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <!-- x_t -> candidate (bottom) -->
+        <path d="M 168 408 H 772 Q 780 408 780 400 V 262" fill="none" stroke="#6b6a65" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <!-- candidate -> mix -->
+        <line x1="780" y1="196" x2="780" y2="162" stroke="#6b6a65" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <!-- z -> mix, hop over the x_t -> candidate line at x=780 -->
+        <path d="M 592 332 H 772 A 8 8 0 0 1 788 332 H 860 Q 868 332 868 324 V 162" fill="none" stroke="#6b6a65" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <!-- mix -> next step -->
+        <line x1="956" y1="128" x2="1014" y2="128" stroke="#3f78ab" stroke-width="1.6" marker-end="url(#arrow-accent)"/>
+        <rect x="960" y="100" width="64" height="14" rx="2" fill="#faf9f5"/>
+        <text x="992" y="110" fill="#6b6a65" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">BƯỚC t+1</text>
+        <!-- label on the memory path -->
+        <rect x="358" y="100" width="148" height="14" rx="2" fill="#faf9f5"/>
+        <text x="432" y="110" fill="#33689a" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">GIỮ TRẠNG THÁI CŨ</text>
+
+        <!-- ===== nodes ===== -->
+        <!-- h(t-1): input -->
+        <rect x="40" y="96" width="128" height="60" rx="6" fill="#faf9f5"/>
+        <rect x="40" y="96" width="128" height="60" rx="6" fill="#f0eee6" stroke="#6b6a65" stroke-width="1"/>
+        <text x="104" y="122" fill="#141413" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Trạng thái trước</text>
+        <text x="104" y="141" fill="#6b6a65" font-size="11" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">h<tspan baseline-shift="sub" font-size="8">t−1</tspan></text>
+
+        <!-- x_t: input -->
+        <rect x="40" y="364" width="128" height="60" rx="6" fill="#faf9f5"/>
+        <rect x="40" y="364" width="128" height="60" rx="6" fill="#f0eee6" stroke="#6b6a65" stroke-width="1"/>
+        <text x="104" y="390" fill="#141413" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Đầu vào</text>
+        <text x="104" y="409" fill="#6b6a65" font-size="11" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">x<tspan baseline-shift="sub" font-size="8">t</tspan></text>
+
+        <!-- concat -->
+        <rect x="232" y="228" width="128" height="64" rx="6" fill="#faf9f5"/>
+        <rect x="232" y="228" width="128" height="64" rx="6" fill="rgba(20,20,19,0.05)" stroke="#6b6a65" stroke-width="1"/>
+        <text x="296" y="256" fill="#141413" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Ghép</text>
+        <text x="296" y="275" fill="#6b6a65" font-size="10" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">[h<tspan baseline-shift="sub" font-size="7">t−1</tspan>, x<tspan baseline-shift="sub" font-size="7">t</tspan>]</text>
+
+        <!-- r: reset gate -->
+        <rect x="432" y="196" width="160" height="64" rx="6" fill="#faf9f5"/>
+        <rect x="432" y="196" width="160" height="64" rx="6" fill="#ffffff" stroke="#141413" stroke-width="1"/>
+        <rect x="440" y="202" width="20" height="12" rx="2" fill="transparent" stroke="rgba(20,20,19,0.40)" stroke-width="0.8"/>
+        <text x="450" y="211" fill="rgba(20,20,19,0.8)" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">σ</text>
+        <text x="512" y="232" fill="#141413" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Cổng đặt lại</text>
+        <text x="512" y="250" fill="#6b6a65" font-size="11" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">r<tspan baseline-shift="sub" font-size="8">t</tspan></text>
+
+        <!-- z: update gate -->
+        <rect x="432" y="300" width="160" height="64" rx="6" fill="#faf9f5"/>
+        <rect x="432" y="300" width="160" height="64" rx="6" fill="#ffffff" stroke="#141413" stroke-width="1"/>
+        <rect x="440" y="306" width="20" height="12" rx="2" fill="transparent" stroke="rgba(20,20,19,0.40)" stroke-width="0.8"/>
+        <text x="450" y="315" fill="rgba(20,20,19,0.8)" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">σ</text>
+        <text x="512" y="336" fill="#141413" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Cổng cập nhật</text>
+        <text x="512" y="354" fill="#6b6a65" font-size="11" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">z<tspan baseline-shift="sub" font-size="8">t</tspan></text>
+
+        <!-- candidate state -->
+        <rect x="704" y="196" width="152" height="64" rx="6" fill="#faf9f5"/>
+        <rect x="704" y="196" width="152" height="64" rx="6" fill="#ffffff" stroke="#141413" stroke-width="1"/>
+        <rect x="712" y="202" width="28" height="12" rx="2" fill="transparent" stroke="rgba(20,20,19,0.40)" stroke-width="0.8"/>
+        <text x="726" y="211" fill="rgba(20,20,19,0.8)" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">tanh</text>
+        <text x="780" y="232" fill="#141413" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Trạng thái ứng viên</text>
+        <text x="780" y="250" fill="#6b6a65" font-size="11" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">h̃<tspan baseline-shift="sub" font-size="8">t</tspan></text>
+
+        <!-- mix -> new state (focal) -->
+        <rect x="692" y="96" width="264" height="64" rx="6" fill="#faf9f5"/>
+        <rect x="692" y="96" width="264" height="64" rx="6" fill="#e9eef2" stroke="#3f78ab" stroke-width="1.2"/>
+        <text x="824" y="122" fill="#141413" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Trạng thái mới h<tspan baseline-shift="sub" font-size="8">t</tspan></text>
+        <text x="824" y="142" fill="#6b6a65" font-size="10" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">z ⊙ h<tspan baseline-shift="sub" font-size="7">t−1</tspan> + (1 − z) ⊙ h̃<tspan baseline-shift="sub" font-size="7">t</tspan></text>
+
+        <!-- ===== legend ===== -->
+        <line x1="30" y1="468" x2="1010" y2="468" stroke="rgba(20,20,19,0.10)" stroke-width="0.8"/>
+        <text x="30" y="492" fill="#6b6a65" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.14em">CHÚ GIẢI</text>
+        <line x1="130" y1="489" x2="166" y2="489" stroke="#3f78ab" stroke-width="1.6" marker-end="url(#arrow-accent)"/>
+        <text x="176" y="493" fill="#141413" font-size="11" font-family="'Geist', system-ui, sans-serif">Đường giữ trạng thái qua các bước</text>
+        <line x1="420" y1="489" x2="456" y2="489" stroke="#6b6a65" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <text x="466" y="493" fill="#141413" font-size="11" font-family="'Geist', system-ui, sans-serif">Luồng dữ liệu</text>
+        <rect x="590" y="482" width="20" height="12" rx="2" fill="transparent" stroke="rgba(20,20,19,0.40)" stroke-width="0.8"/>
+        <text x="600" y="491" fill="rgba(20,20,19,0.8)" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">σ</text>
+        <text x="620" y="493" fill="#141413" font-size="11" font-family="'Geist', system-ui, sans-serif">Hàm kích hoạt của khối</text>
+        <text x="800" y="493" fill="#141413" font-size="11" font-family="'Geist Mono', ui-monospace, monospace">⊙</text>
+        <text x="816" y="493" fill="#141413" font-size="11" font-family="'Geist', system-ui, sans-serif">Nhân từng phần tử</text>
+        </g>
+      </svg>
+    </div>
+  </div>
+</body>
+</html>
