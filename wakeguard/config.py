@@ -44,6 +44,7 @@ BUZZER_ACTIVE_HIGH = True  # buzzer switched by a MOSFET module (MKE-M06): HIGH 
 
 # --- ALERT RULES (docs/design/scoring-water-tank.md "Proposed rule", 2026-11-23) ---
 FPS = 12                     # processing rate, the GRU's training rate
+FACE_THREADS = 0             # onnxruntime threads for the face models; 0 = one per core (docs/design/pipeline-gru.md)
 CALIB_S = 30.0               # trip-start calibration (awake driving)
 CALIB_MIN_FACE = 0.5         # share of calibration frames with a face, else calibration restarts
 

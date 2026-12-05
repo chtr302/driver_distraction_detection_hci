@@ -7,6 +7,7 @@ held across engine code, and every action is logged at the frame time it took ef
 from __future__ import annotations
 
 import json
+import os
 import re
 import threading
 import time
@@ -16,7 +17,10 @@ from pathlib import Path
 from wakeguard import config as C
 from wakeguard.events import trips
 
-ACTIONS = {"mute", "unmute", "acknowledge", "feedback", "recalibrate", "select_profile", "review", "end_trip"}
+# action -> the only extra fields it may carry. Why: the camera loop passes them on as keyword arguments; an
+# unexpected key (e.g. "profile") once crashed it from a phone request (code review 2026-12-05).
+ACTIONS = {"mute": set(), "unmute": set(), "acknowledge": set(), "recalibrate": set(), "end_trip": set(),
+           "feedback": {"value"}, "select_profile": {"name"}, "review": {"trip_id", "alert_id", "value"}}
 FEEDBACK = {"useful", "false_alarm"}
 NAME_RE = re.compile(r"^[\w .-]{1,32}$", re.UNICODE)
 
@@ -105,6 +109,9 @@ class Shared:
     def post(self, action: str, **info) -> None:
         if action not in ACTIONS:
             raise ValueError(f"unknown action {action}")
+        extra = set(info) - ACTIONS[action]
+        if extra:
+            raise ValueError(f"unexpected field(s) for {action}: {', '.join(sorted(extra))}")
         if action == "feedback" and info.get("value") not in FEEDBACK:
             raise ValueError("feedback value must be 'useful' or 'false_alarm'")
         if action == "select_profile" and not NAME_RE.match(str(info.get("name", ""))):
@@ -183,10 +190,26 @@ class Profiles:
         return out
 
     def load(self, name: str) -> dict:
+        """The driver's profile, or a new one. A damaged file (power cut while writing, before saves were atomic, or
+        edited by hand) is moved aside as *.corrupt-<time> and replaced: a bad file must never stop the monitor."""
         p = self._path(name)
         if p.exists():
-            return json.loads(p.read_text(encoding="utf-8"))
+            try:
+                prof = json.loads(p.read_text(encoding="utf-8"))
+                if isinstance(prof, dict) and prof.get("name") == name:
+                    return prof
+            except (OSError, ValueError):
+                pass
+            p.rename(p.with_name(p.name + time.strftime(".corrupt-%Y%m%d_%H%M%S")))
+            print(f"profile {name}: damaged file moved aside, starting a new profile", flush=True)
         return {"name": name, "created": time.strftime("%Y-%m-%dT%H:%M:%S"), "trips": 0}
 
     def save(self, prof: dict) -> None:
-        self._path(prof["name"]).write_text(json.dumps(prof, ensure_ascii=False, indent=1), encoding="utf-8")
+        """Atomic: write a temp file, then rename over the old one, so a power cut leaves the old or the new file."""
+        p = self._path(prof["name"])
+        tmp = p.with_name(p.name + ".tmp")
+        with open(tmp, "w", encoding="utf-8") as f:
+            f.write(json.dumps(prof, ensure_ascii=False, indent=1))
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, p)

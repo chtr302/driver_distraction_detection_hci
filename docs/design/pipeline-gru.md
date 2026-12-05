@@ -450,3 +450,18 @@ Measured on the Pi 4 (official 5.1 V 3 A supply):
   `get_throttled=0x0`.
 First version polled one JPEG every 300 ms and made at most 4/s: about 2-3 previews/s, judged too jerky.
 Camera frames reach the loop 67 or 100 ms apart (30 fps sensor, 12 fps loop), hence `INTERVAL_S = 0.05`.
+
+Preview and frame time, controlled run (2026-12-05, after the code review): S04 video as the camera so a face is
+always in view, 60 s each, the MJPEG stream read on the Pi itself (no Wi-Fi):
+
+| Run | Median | p95 | Previews sent |
+|---|---|---|---|
+| face threads default, no preview | 61.1 ms | 62.8 ms | 0 |
+| face threads default, preview stream open | 61.3 ms | 63.4 ms | 632 |
+| face threads 3, preview stream open | 62.8 ms | 64.2 ms | 633 |
+
+`throttled=0x0`, 45.7-49.1 °C. The preview adds 0.6 ms to p95; 3 threads is slower, so `FACE_THREADS = 0` stays.
+The earlier live run (median 63.5, p95 89.4 ms) is not reproduced. Its cause is unknown; candidates not tested:
+frames where the tracked face is lost and the detector plus landmarks run twice (the driver was moving in and out of
+view while using the phone), the rpicam-vid process, and Wi-Fi traffic. A live run with a steady face and the
+stream read over Wi-Fi would separate them.

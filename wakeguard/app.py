@@ -258,7 +258,7 @@ def main() -> None:
     if a.video:
         a.backend = "video"
     cam = open_source(a.backend, index=a.camera, width=C.FRAME_WIDTH, height=C.FRAME_HEIGHT, path=a.video)
-    face = FaceOnnx()
+    face = FaceOnnx(threads=C.FACE_THREADS)
     mon = Monitor()
     t0 = time.monotonic()
     now = lambda: time.monotonic() - t0  # noqa: E731
@@ -298,7 +298,10 @@ def main() -> None:
             fr = cam.read()
             t = now()
             for act in shared.take_actions():
-                drv.apply(t, act)
+                try:
+                    drv.apply(t, act)
+                except Exception as e:  # noqa: BLE001  a bad driver action must never stop the monitor
+                    print(f"action {act.get('action')} failed: {type(e).__name__}: {e}", flush=True)
             if fr is None:
                 if t - last_frame_t > C.CAMERA_STALL_S:
                     mon.sm.camera_stall(t)
@@ -330,7 +333,10 @@ def main() -> None:
             ms = (time.perf_counter() - p0) * 1000
             if t - last_preview >= preview.INTERVAL_S and shared.preview_wanted():  # only while a phone looks
                 last_preview = t
-                shared.set_preview(preview.render(img, res.landmarks))
+                try:
+                    shared.set_preview(preview.render(img, res.landmarks))
+                except Exception as e:  # noqa: BLE001  the optional preview must never stop the monitor
+                    print(f"preview failed: {type(e).__name__}: {e}", flush=True)
             times.append(ms)
             drv.note_frame(o, ms)
             shared.publish(o, fps=mon.rules.health.fps, ms=float(np.median(times[-24:])), muted=drv.muted,
@@ -354,10 +360,16 @@ def main() -> None:
     except KeyboardInterrupt:
         pass
     finally:
-        cam.stop()
-        face.close()
-        out.close()
-        drv.end_trip()
+        # Silence first: stopping the camera can take seconds, and the buzzer must not keep its last rhythm meanwhile.
+        # A second Ctrl+C / SIGTERM must not cut this short (it left GPIO23 high: buzzer stuck on), and each step runs
+        # even if the one before fails.
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)
+        signal.signal(signal.SIGINT, signal.SIG_IGN)
+        for step in (out.close, drv.end_trip, cam.stop, face.close):
+            try:
+                step()
+            except Exception as e:  # noqa: BLE001
+                print(f"shutdown: {getattr(step, '__qualname__', step)} failed: {e}", flush=True)
         if times:
             print(f"processed {len(times)} frames, median {np.median(times):.1f} ms, p95 {np.percentile(times, 95):.1f} ms;"
                   f" transitions {mon.sm.history}", flush=True)
