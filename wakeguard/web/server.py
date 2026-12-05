@@ -9,6 +9,10 @@
     GET  /api/trips           {"trips": [trip_id, start, duration_s, driver, counts {L1,L2,L3}, open]}, newest first
     GET  /api/trips/<id>      the same plus alerts [alert_id, wall, level, detail, review]
     GET  /api/device          {"items": [id camera|outputs|ir_lamps|power, status ok|warn|fail|unknown, detail]}
+    GET  /api/preview.jpg     camera preview (320x240 JPEG, face box and eye points), 204 until one is ready;
+                              asking for it is what makes the camera loop produce it (web/preview.py)
+    GET  /api/preview.mjpg    the same as a stream (multipart MJPEG): each new preview as it is made, for
+                              PREVIEW_STREAM_S at most (the page reopens it), so a forgotten tab cannot keep it alive
     POST /api/action          {"action": mute|unmute|acknowledge|recalibrate|feedback|select_profile|end_trip, ...}
     POST /api/trip/end        end the running trip
     POST /api/trips/<id>/alerts/<n>/review   {"value": correct|wrong}
@@ -16,7 +20,7 @@
                               applies it now
 POSTs only queue: the camera loop applies them and is the only writer of the trip logs.
 Reachable only on the Pi's own password-protected access point (hardware.md); there is no login.
-No camera image is served.
+The camera image is served only as that preview: in memory, never stored, made only while asked for.
 """
 from __future__ import annotations
 
@@ -33,6 +37,7 @@ from wakeguard.rules.drowsiness import DEFAULT_ARMS
 from wakeguard.web.state import Profiles, Shared
 
 PAGE = Path(__file__).with_name("app.html")
+PREVIEW_STREAM_S = 120.0  # one preview stream lasts this long; the page opens a new one while the box is visible
 UI_CSS = Path(__file__).with_name("static") / "ui.css"  # UI kit shared with the data collector (lab/collect)
 
 
@@ -134,6 +139,27 @@ def create_app(shared: Shared, profiles: Profiles, log_dir: Path | None = None) 
     @app.get("/api/device")
     def device():
         return jsonify({"items": shared.device()})
+
+    @app.get("/api/preview.jpg")
+    def preview():
+        jpeg = shared.want_preview()
+        if jpeg is None:
+            return Response(status=204, headers={"Cache-Control": "no-store"})
+        return Response(jpeg, mimetype="image/jpeg", headers={"Cache-Control": "no-store"})
+
+    @app.get("/api/preview.mjpg")
+    def preview_stream():
+        def gen():
+            last, end = None, time.monotonic() + PREVIEW_STREAM_S
+            while time.monotonic() < end:
+                jpeg = shared.want_preview()
+                if jpeg is not None and jpeg is not last:
+                    last = jpeg
+                    yield (b"--frame\r\nContent-Type: image/jpeg\r\nContent-Length: " + str(len(jpeg)).encode()
+                           + b"\r\n\r\n" + jpeg + b"\r\n")
+                time.sleep(0.03)
+        return Response(gen(), mimetype="multipart/x-mixed-replace; boundary=frame",
+                        headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
 
     @app.get("/api/stream")
     def stream():

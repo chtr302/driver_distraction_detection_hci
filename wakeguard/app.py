@@ -34,6 +34,7 @@ from wakeguard.rules.drowsiness import DEFAULT_ARM
 from wakeguard.web.state import Profiles, Shared
 from wakeguard.vision.capture import apply_color_mode, open_source
 from wakeguard.vision.face_onnx import FaceOnnx
+from wakeguard.web import preview
 from wakeguard.vision.features import face_inputs
 
 def status_line(o: FrameOut, fps: float, ms: float) -> str:
@@ -286,6 +287,7 @@ def main() -> None:
           f"calibrating: look ahead, stay awake for {C.CALIB_S:.0f} s", flush=True)
 
     next_t, last_frame_t, last_print = now(), now(), -1.0
+    last_preview = -1.0
     stalled = False
     times: list[float] = []
     cv2 = None
@@ -322,9 +324,13 @@ def main() -> None:
             p0 = time.perf_counter()
             img = apply_color_mode(fr.rgb, a.color)
             h, w = img.shape[:2]
-            o = mon.step(t, face_inputs(face.detect(img)), w, h, muted=drv.muted)
+            res = face.detect(img)
+            o = mon.step(t, face_inputs(res), w, h, muted=drv.muted)
             out.update(t, o.command, drv.muted)
             ms = (time.perf_counter() - p0) * 1000
+            if t - last_preview >= preview.INTERVAL_S and shared.preview_wanted():  # only while a phone looks
+                last_preview = t
+                shared.set_preview(preview.render(img, res.landmarks))
             times.append(ms)
             drv.note_frame(o, ms)
             shared.publish(o, fps=mon.rules.health.fps, ms=float(np.median(times[-24:])), muted=drv.muted,

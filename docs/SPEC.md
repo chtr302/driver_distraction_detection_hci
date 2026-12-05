@@ -220,6 +220,9 @@ squinting, dark cabin) shifts every later score; it can hide real drowsiness.
    recent window to the reference.
 **Questions:** approve the dashboard look first (screenshots of 2026-11-24); keep or drop step 2; is a camera preview
 on the calibration screen acceptable (privacy: Pi access point only)?
+**Decided 2026-12-05 (team lead):** yes. Calibration screen shows the preview by default ("Ẩn hình camera" hides it);
+a "Xem camera trên trang chủ" setting, per phone, default off, adds it to the home page. Memory only, no disk, made
+only while asked (`wakeguard/web/preview.py`, `GET /api/preview.jpg`).
 
 ---
 

@@ -32,6 +32,8 @@ class Shared:
         self.seq = 0
         self._published: float | None = None  # monotonic time of the last publish, for the device check
         self._outputs: tuple[str, str] = ("unknown", "Chưa tự kiểm tra")
+        self._preview_asked: float | None = None   # monotonic time a phone last asked for the camera preview
+        self._preview: tuple[float, bytes] | None = None
 
     # --- written by the camera loop ---------------------------------------------------------------------------
     @staticmethod
@@ -82,6 +84,17 @@ class Shared:
             self._published = time.monotonic()
             self._cond.notify_all()
 
+    PREVIEW_HOLD_S = 3.0   # keep making previews this long after the last request
+    PREVIEW_MAX_AGE_S = 2.0  # an older preview is not served: the camera loop has stopped
+
+    def preview_wanted(self) -> bool:
+        with self._lock:
+            return self._preview_asked is not None and time.monotonic() - self._preview_asked < self.PREVIEW_HOLD_S
+
+    def set_preview(self, jpeg: bytes) -> None:
+        with self._lock:
+            self._preview = (time.monotonic(), jpeg)
+
     def take_actions(self) -> list[dict]:
         with self._lock:
             out = list(self._actions)
@@ -103,6 +116,15 @@ class Shared:
                 raise ValueError("review needs trip_id and an integer alert_id")
         with self._lock:
             self._actions.append({"action": action, **info})
+
+    def want_preview(self) -> bytes | None:
+        """A phone asks for the camera picture: note it (the loop starts making them) and return the latest fresh one."""
+        with self._lock:
+            now = time.monotonic()
+            self._preview_asked = now
+            if self._preview is None or now - self._preview[0] > self.PREVIEW_MAX_AGE_S:
+                return None
+            return self._preview[1]
 
     def snapshot(self, with_history: bool = False) -> dict:
         with self._lock:

@@ -30,7 +30,8 @@ wakeguard/
                        esp32.py next; feedback.py = old 3-level HAL, MLP baseline only
   events/              log.py (writer: one JSONL per trip in logs/, decisions only, no images, trip summary),
                        trips.py (read side: trip list, alerts; appends the driver's reviews)
-  web/                 server.py (Flask: live status over SSE, actions, trips, reviews, device check),
+  web/                 server.py (Flask: live status over SSE, actions, trips, reviews, device check, camera preview),
+                       preview.py (320x240 JPEG with face box and eye points, made only while a phone asks),
                        state.py (Shared queue, device check, Profiles),
                        app.html + static/app.js, app.css = phone-first product app (offline; home, history, trip
                        review, drivers, calibration, settings, device check; dark forced 18:00-06:00, optional),

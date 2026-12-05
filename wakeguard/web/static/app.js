@@ -30,6 +30,7 @@ const app = {
   profiles: null,
   device: null,
   muteDefault: null,
+  calibCamHidden: false, // calibration screen shows the camera unless hidden on this visit
   score: [],          // [t, ema] for the 10-minute chart
 };
 
@@ -93,6 +94,8 @@ $('dlg-no').onclick = () => $('dlg').close();
 
 /* ---------- theme: follow the OS; optionally force dark at night so the screen does not dazzle ---------- */
 const nightDark = () => store('wg-night') !== '0';
+const camHome = () => store('wg-cam-home') === '1';   // camera card on the home page: off unless this phone turns it on
+const camBox = (hidden) => `<div class="cam wait"${hidden ? ' hidden' : ''}><img class="cam-img" alt="Hình camera"><span class="cam-wait">Đang mở camera…</span></div>`;
 function applyTheme() {
   const h = new Date().getHours();
   if (nightDark() && (h >= 18 || h < 6)) document.documentElement.dataset.theme = 'dark';
@@ -178,6 +181,7 @@ const views = {
     tab: 'home', title: () => wide.matches ? 'Chuyến hiện tại' : 'E05_DDD', pill: () => connPill('home-pill'),
     build: () => `<div class="home">
       <div class="home-grid"><div id="hero"></div><div class="stats" id="stats"></div></div>
+      ${camHome() ? `<div class="card"><h2>Camera</h2>${camBox(false)}<p class="hint">Hình chỉ hiện trên máy này, không được lưu. Tắt trong Cài đặt.</p></div>` : ''}
       <div class="home-main">
         <div class="card chart-card"><h2>Mức buồn ngủ, 10 phút gần nhất</h2><div id="chart"></div><p class="hint">Đường giữa là ngưỡng cảnh báo.</p></div>
         <div class="card actions-card"><h2>Thao tác</h2><div id="home-actions" class="actions-card"></div></div>
@@ -236,7 +240,9 @@ const views = {
 
   calib: {
     tab: 'drivers', title: () => 'Hiệu chuẩn', pill: () => app.s && app.s.profile ? `<span class="pill">${esc(app.s.profile)}</span>` : '',
-    build: () => '<div class="content narrow" style="padding:0" id="calib"></div>',
+    build: () => `<div class="content narrow" style="padding:0">${camBox(app.calibCamHidden)}
+      <button type="button" class="btn ghost" data-act="cam-toggle" id="cam-toggle">${app.calibCamHidden ? 'Hiện hình camera' : 'Ẩn hình camera'}</button>
+      <div id="calib" class="content" style="padding:0"></div></div>`,
     update() {
       const s = app.s;
       if (!s || app.online === false) { set('calib', '<p class="muted">Chưa có dữ liệu từ thiết bị.</p>'); return; }
@@ -281,6 +287,7 @@ const views = {
       const sw = (act, on, label) => `<button type="button" class="switch" role="switch" aria-checked="${!!on}" aria-label="${label}" data-act="${act}"></button>`;
       set('settings', `<div class="row"><span>Tắt tiếng cảnh báo nhẹ<small>Mặc định mỗi khi thiết bị khởi động</small></span>${sw('mute-default', app.muteDefault, 'Tắt tiếng cảnh báo nhẹ')}</div>
         <div class="row"><span>Giao diện tối ban đêm<small>Từ 18:00 đến 06:00, trên máy này</small></span>${sw('night', nightDark(), 'Giao diện tối ban đêm')}</div>
+        <div class="row"><span>Xem camera trên trang chủ<small>Trên máy này. Hình không được lưu.</small></span>${sw('cam-home', camHome(), 'Xem camera trên trang chủ')}</div>
         <a class="row" href="#/device"><span>Tình trạng thiết bị</span><span class="rated">${deviceSummary()} ›</span></a>
         <p class="lock">🔒 Cảnh báo ngủ gật luôn kêu và không chỉnh được ngưỡng: đây là giới hạn an toàn của thiết bị.</p>`);
     },
@@ -334,7 +341,7 @@ let built = '';
 function render() {
   const name = app.route[0], view = views[name];
   const shape = `${wide.matches && name === 'trip' ? 'history' : app.route.join('/')}|${wide.matches}`;
-  if (built !== shape) { $('view').innerHTML = view.build(); built = shape; }
+  if (built !== shape) { document.querySelectorAll('.cam img').forEach(camStop); $('view').innerHTML = view.build(); built = shape; }
   $('title').textContent = wide.matches && name === 'trip' ? views.history.title() : view.title();
   set('bar-pill', view.pill ? view.pill() : '');
   view.update();
@@ -370,6 +377,12 @@ document.addEventListener('click', e => {
     async () => { if (await post('api/trip/end')) toast('Đã kết thúc chuyến. Xem lại trong Lịch sử.'); });
   else if (act === 'driver') chooseDriver(b.dataset.name);
   else if (act === 'night') { store('wg-night', nightDark() ? '0' : '1'); applyTheme(); render(); }
+  else if (act === 'cam-home') { store('wg-cam-home', camHome() ? '0' : '1'); render(); }
+  else if (act === 'cam-toggle') {
+    app.calibCamHidden = !app.calibCamHidden;
+    const box = document.querySelector('.cam'); box.hidden = app.calibCamHidden; if (box.hidden) camStop(box.querySelector('img'));
+    b.textContent = app.calibCamHidden ? 'Hiện hình camera' : 'Ẩn hình camera';
+  }
   else if (act === 'mute-default') {
     const value = !app.muteDefault;
     post('api/settings', { mute_default: value }).then(ok => { if (ok) { app.muteDefault = value; render(); } });
@@ -425,6 +438,20 @@ setInterval(() => {  // slow refresh: closure lengths and reviews from other pho
   if (app.route[0] === 'device' || app.route[0] === 'settings' || wide.matches) loadDevice();
 }, 5000);
 setInterval(applyTheme, 60000);
+/* Camera preview: one MJPEG stream per visible .cam box; asking is what makes the Pi produce it. The server ends a
+   stream after 2 minutes, so it is reopened here; hidden boxes and hidden tabs close theirs. */
+function camStop(img) { if (img.getAttribute('src')) { img.removeAttribute('src'); img.closest('.cam').classList.add('wait'); } }
+setInterval(() => {
+  document.querySelectorAll('.cam').forEach(box => {
+    const img = box.querySelector('img');
+    if (box.hidden || document.hidden || app.online === false) { camStop(img); return; }
+    if (img.getAttribute('src') && Date.now() - img._opened < 115000) return;  // reopen just before the server ends it
+    img.onload = () => box.classList.remove('wait');
+    img.onerror = () => { camStop(img); };
+    img._opened = Date.now();
+    img.src = 'api/preview.mjpg?' + img._opened;
+  });
+}, 1000);
 wide.addEventListener('change', navigate);
 window.addEventListener('hashchange', navigate);
 

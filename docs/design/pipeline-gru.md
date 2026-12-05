@@ -437,3 +437,16 @@ models. Cause not isolated. Report Pi numbers from the Pi.
   or below eye level.
 - NTHU Kaggle mirror: only 4 subjects, daytime, 66,521 frames; the official set (36 subjects, night IR) needs a
   signed licence request.
+
+## Camera preview (2026-12-05)
+`wakeguard/web/preview.py` makes a 320x240 JPEG (quality 70) of the frame fed to the face model, with the face box and
+the 12 eye points, mirrored, on every processed frame while a phone asks (`Shared.want_preview`, held 3 s), so it
+costs nothing when nobody looks. The page reads it as an MJPEG stream (`/api/preview.mjpg`, reopened every 2 min).
+It runs after the frame time is measured (not inside `ms`).
+Measured on the Pi 4 (official 5.1 V 3 A supply):
+- render: 2.6 ms median on a synthetic gray frame (50 runs);
+- stream: 11.6 previews/s received over 10 s, 7.8 kB each (~90 kB/s);
+- with a face in view and the stream open: 66.6-67.2 ms per frame (preview excluded), loop at 13 fps,
+  `get_throttled=0x0`.
+First version polled one JPEG every 300 ms and made at most 4/s: about 2-3 previews/s, judged too jerky.
+Camera frames reach the loop 67 or 100 ms apart (30 fps sensor, 12 fps loop), hence `INTERVAL_S = 0.05`.
