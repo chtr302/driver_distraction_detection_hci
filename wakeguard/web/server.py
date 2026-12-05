@@ -1,6 +1,7 @@
-"""Dashboard server (Flask): one page, live status over Server-Sent Events, driver buttons as POST actions.
+"""Product app server (Flask): one page, live status over Server-Sent Events, driver buttons as POST actions.
 
-    GET  /                    dashboard (no external files: the Pi is offline)
+    GET  /                    product app (app.html; no external files: the Pi is offline)
+    GET  /static/app.js|css   app code and page layout
     GET  /ui.css              UI kit shared with the data collector
     GET  /api/status          snapshot (+ last 60 s of score history and recent events)
     GET  /api/stream          SSE, one snapshot per processed frame (at most ~4 per second per client)
@@ -11,6 +12,8 @@
     POST /api/action          {"action": mute|unmute|acknowledge|recalibrate|feedback|select_profile|end_trip, ...}
     POST /api/trip/end        end the running trip
     POST /api/trips/<id>/alerts/<n>/review   {"value": correct|wrong}
+    GET/POST /api/settings    {"mute_default": bool}: start muted (L1 beeps only) after the next boot; POST also
+                              applies it now
 POSTs only queue: the camera loop applies them and is the only writer of the trip logs.
 Reachable only on the Pi's own password-protected access point (hardware.md); there is no login.
 No camera image is served.
@@ -26,10 +29,28 @@ from flask import Flask, Response, jsonify, request
 
 from wakeguard import config as C
 from wakeguard.events import trips
+from wakeguard.rules.drowsiness import DEFAULT_ARMS
 from wakeguard.web.state import Profiles, Shared
 
-PAGE = Path(__file__).with_name("dashboard.html")
+PAGE = Path(__file__).with_name("app.html")
 UI_CSS = Path(__file__).with_name("static") / "ui.css"  # UI kit shared with the data collector (lab/collect)
+
+
+def settings_path(profiles: Profiles) -> Path:
+    return profiles.folder / "app.settings"  # not *.json: Profiles.list() must not take it for a driver
+
+
+def mute_default(profiles: Profiles) -> bool:
+    try:
+        return json.loads(settings_path(profiles).read_text(encoding="utf-8"))["mute_default"] is True
+    except (OSError, ValueError, KeyError, TypeError):  # missing or damaged: sound on
+        return False
+
+
+def with_arm_delta(snap: dict) -> dict:
+    """The L1 threshold depends on the arm in use (learning layer); the score chart must draw that one."""
+    arm = (snap.get("learning") or {}).get("arm")
+    return {**snap, "delta": DEFAULT_ARMS[arm].delta} if arm in DEFAULT_ARMS else snap
 
 
 def create_app(shared: Shared, profiles: Profiles, log_dir: Path | None = None) -> Flask:
@@ -63,7 +84,20 @@ def create_app(shared: Shared, profiles: Profiles, log_dir: Path | None = None) 
 
     @app.get("/api/status")
     def status():
-        return jsonify(shared.snapshot(with_history=True))
+        return jsonify(with_arm_delta(shared.snapshot(with_history=True)))
+
+    @app.get("/api/settings")
+    def get_settings():
+        return jsonify({"mute_default": mute_default(profiles)})
+
+    @app.post("/api/settings")
+    def set_settings():
+        body = request.get_json(silent=True)
+        value = body.get("mute_default") if isinstance(body, dict) else None
+        if not isinstance(value, bool):
+            return jsonify({"ok": False, "error": "mute_default must be true or false"}), 400
+        settings_path(profiles).write_text(json.dumps({"mute_default": value}), encoding="utf-8")
+        return queue("mute" if value else "unmute")
 
     @app.get("/api/profiles")
     def get_profiles():
@@ -115,7 +149,7 @@ def create_app(shared: Shared, profiles: Profiles, log_dir: Path | None = None) 
                     time.sleep(0.25 - (time.monotonic() - last))
                     snap = shared.snapshot()
                 seq, last = snap.get("seq", 0), time.monotonic()
-                yield f"data: {json.dumps(snap, ensure_ascii=False)}\n\n"
+                yield f"data: {json.dumps(with_arm_delta(snap), ensure_ascii=False)}\n\n"
         return Response(gen(), mimetype="text/event-stream",
                         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
@@ -124,6 +158,8 @@ def create_app(shared: Shared, profiles: Profiles, log_dir: Path | None = None) 
 
 def serve(shared: Shared, profiles: Profiles, host: str = "0.0.0.0", port: int = 5051) -> threading.Thread:
     app = create_app(shared, profiles)
+    if mute_default(profiles):
+        shared.post("mute")  # applied by the camera loop on its first frame
     th = threading.Thread(target=lambda: app.run(host=host, port=port, threaded=True, use_reloader=False),
                           daemon=True, name="web")
     th.start()

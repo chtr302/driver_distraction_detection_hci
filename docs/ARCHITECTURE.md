@@ -32,8 +32,9 @@ wakeguard/
                        trips.py (read side: trip list, alerts; appends the driver's reviews)
   web/                 server.py (Flask: live status over SSE, actions, trips, reviews, device check),
                        state.py (Shared queue, device check, Profiles),
-                       dashboard.html (offline; status, score chart, 5 driver buttons, profiles),
-                       static/ui.css = UI kit shared with lab/collect (same look; dark forced 18:00-06:00)
+                       app.html + static/app.js, app.css = phone-first product app (offline; home, history, trip
+                       review, drivers, calibration, settings, device check; dark forced 18:00-06:00, optional),
+                       static/ui.css = UI kit shared with lab/collect (same look)
   calibration/quality.py  camera quality gates shared with the collector's pre-check (same thresholds)
   watchdog.py          (week 2)
 lab/
