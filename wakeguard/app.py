@@ -252,6 +252,9 @@ def main() -> None:
     ap.add_argument("--video", help="play this file as the camera (sets --backend video)")
     ap.add_argument("--camera", type=int, default=C.CAMERA_INDEX)
     ap.add_argument("--color", default="gray3", help="gray3 (as the training data) or rgb")
+    ap.add_argument("--record", metavar="FILE.avi",
+                    help="test/demo only: save the processed camera view with the alert status burnt in "
+                         "(writes images to disk; off by default)")
     ap.add_argument("--rotate", type=int, default=0, choices=[0, 90, 180, 270],
                     help="clockwise rotation applied to every frame, for a camera mounted sideways or upside down "
                          "(the models expect an upright face)")
@@ -278,9 +281,14 @@ def main() -> None:
     out = Annunciator()
     out.start(clock=now)
     drv: Driver | None = None
+    rec = None
     times: list[float] = []  # read by finally, so it must exist before try
     try:
         shared, profiles = Shared(), Profiles()
+        if a.record:
+            from wakeguard.recorder import Recorder
+            rec = Recorder(a.record, fps=C.FPS)
+            print(f"recording to {rec.path} (test/demo only)", flush=True)
         drv = Driver(mon, profiles, a.profile, a.mute, source=a.video or a.backend)
 
         if not a.no_web:
@@ -349,6 +357,14 @@ def main() -> None:
                 except Exception as e:  # noqa: BLE001  the optional preview must never stop the monitor
                     print(f"preview failed: {type(e).__name__}: {e}", flush=True)
             times.append(ms)
+            if rec is not None:
+                try:
+                    rec.write(img, res.landmarks, state=o.state, kind=o.command.kind, led=o.command.led,
+                              closed_s=o.closed_s, l1_share=o.l1_share, l1_threshold=o.l1_threshold,
+                              fps=mon.rules.health.fps, ms=ms)
+                except Exception as e:  # noqa: BLE001  the optional recording must never stop the monitor
+                    print(f"recording failed, stopped: {e}", flush=True)
+                    rec = None
             try:
                 drv.note_frame(o, ms)
             except Exception as e:  # noqa: BLE001  e.g. disk full: logging must never stop the monitor
@@ -380,7 +396,7 @@ def main() -> None:
         # even if the one before fails.
         signal.signal(signal.SIGTERM, signal.SIG_IGN)
         signal.signal(signal.SIGINT, signal.SIG_IGN)
-        for step in (out.close, drv.end_trip if drv else None, cam.stop, face.close):
+        for step in (out.close, drv.end_trip if drv else None, rec.close if rec else None, cam.stop, face.close):
             if step is None:
                 continue
             try:
