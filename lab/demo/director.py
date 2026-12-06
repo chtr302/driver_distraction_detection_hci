@@ -86,12 +86,12 @@ class Director:
         time.sleep(20)
 
         for attempt in range(2):
-            self.say("3 L2", "Cảnh tiếp theo. Nhắm mắt khoảng ba giây, giữ đầu thẳng.")
+            self.say("3 L2", "Cảnh tiếp theo. Nhắm mắt khoảng hai giây rưỡi rồi mở ra, giữ đầu thẳng.")
             if self.wait_event("L2", 25):
                 break
         self.calm()
 
-        self.say("4 tắt tiếng", "Tốt. Bây giờ bấm nút tắt tiếng cảnh báo nhẹ trên laptop.")
+        self.say("4 tắt tiếng", "Tốt. Bây giờ bấm nút tắt tiếng cảnh báo nhẹ trên laptop, nhìn bằng mắt, không cúi đầu.")
         self.wait(lambda s: s.get("muted") is True, 40)
         time.sleep(1)
         for attempt in range(2):
@@ -100,7 +100,7 @@ class Director:
                 break
         self.calm()
 
-        self.say("5 bật tiếng", "Còi vẫn kêu dù đã tắt tiếng. Bây giờ bấm bật lại tiếng.")
+        self.say("5 bật tiếng", "Còi vẫn kêu dù đã tắt tiếng. Bây giờ bấm bật lại tiếng, không cúi đầu.")
         self.wait(lambda s: s.get("muted") is False, 40)
         time.sleep(1)
 
