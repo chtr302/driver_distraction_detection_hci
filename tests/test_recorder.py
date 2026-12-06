@@ -33,3 +33,13 @@ def test_full_backlog_drops_video_frames_not_time(tmp_path):
                   closed_s=0, l1_share=0, l1_threshold=0.3, fps=12, ms=60)
     rec.close()
     assert rec.frames + rec.dropped == 5
+
+
+def test_raw_recording_keeps_full_size_and_no_overlay(tmp_path):
+    rec = Recorder(tmp_path / "raw.avi", fps=12, backlog=16, overlay=False, quality=90)
+    for _ in range(6):
+        rec.write(np.full((640, 480, 3), 120, np.uint8), None)  # a 90-degree rotated frame: 480 wide, 640 high
+    rec.close()
+    cap = cv2.VideoCapture(str(tmp_path / "raw.avi"))
+    ok, img = cap.read()
+    assert ok and img.shape == (640, 480, 3) and abs(int(img.mean()) - 120) <= 3  # plain frame, no status bar

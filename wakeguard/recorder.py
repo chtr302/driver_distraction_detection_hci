@@ -30,13 +30,15 @@ BAR = {"green": (0, 150, 0), "yellow": (0, 190, 240), "red": (0, 0, 220), "blue"
 
 
 class Recorder:
-    def __init__(self, path: str | Path, fps: float = 12.0, backlog: int = 4):
+    """overlay=True: the demo view (480x360, status bar). overlay=False: the raw frame as the models see it, full size,
+    for replaying the whole engine later on the dev machine (lab/eval/replay_video.py)."""
+
+    def __init__(self, path: str | Path, fps: float = 12.0, backlog: int = 4, overlay: bool = True,
+                 quality: int = QUALITY):
         self.path = Path(path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        self._w = cv2.VideoWriter(str(self.path), cv2.VideoWriter_fourcc(*"MJPG"), fps, SIZE)
-        if not self._w.isOpened():
-            raise RuntimeError(f"cannot open video writer for {self.path}")
-        self._w.set(cv2.VIDEOWRITER_PROP_QUALITY, QUALITY)
+        self.fps, self.overlay, self.quality = fps, overlay, quality
+        self._w: cv2.VideoWriter | None = None  # opened on the first frame, when the size is known
         self.frames = 0
         self.dropped = 0
         self._q: queue.Queue = queue.Queue(maxsize=backlog)
@@ -50,6 +52,12 @@ class Recorder:
         except queue.Full:
             self.dropped += 1
 
+    def _open(self, size: tuple[int, int]) -> None:
+        self._w = cv2.VideoWriter(str(self.path), cv2.VideoWriter_fourcc(*"MJPG"), self.fps, size)
+        if not self._w.isOpened():
+            raise RuntimeError(f"cannot open video writer for {self.path}")
+        self._w.set(cv2.VIDEOWRITER_PROP_QUALITY, self.quality)
+
     def _run(self) -> None:
         while True:
             item = self._q.get()
@@ -57,7 +65,10 @@ class Recorder:
                 return
             rgb, landmarks, status, clock = item
             try:
-                self._w.write(draw(rgb, landmarks, clock=clock, **status))
+                img = draw(rgb, landmarks, clock=clock, **status) if self.overlay else cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)
+                if self._w is None:
+                    self._open((img.shape[1], img.shape[0]))
+                self._w.write(img)
                 self.frames += 1
             except Exception:  # noqa: BLE001  a bad frame is skipped; the recording goes on
                 self.dropped += 1
@@ -65,7 +76,8 @@ class Recorder:
     def close(self) -> None:
         self._q.put(None)
         self._thread.join(timeout=10)
-        self._w.release()
+        if self._w is not None:
+            self._w.release()
 
 
 def draw(rgb: np.ndarray, landmarks: np.ndarray | None, *, clock: str, state: str, kind: str, led: str,

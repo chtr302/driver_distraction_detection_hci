@@ -255,6 +255,9 @@ def main() -> None:
     ap.add_argument("--record", metavar="FILE.avi",
                     help="test/demo only: save the processed camera view with the alert status burnt in "
                          "(writes images to disk; off by default)")
+    ap.add_argument("--record-raw", metavar="FILE.avi",
+                    help="test/dev only: also save the raw frames the models see (no overlay, full size), to replay "
+                         "the engine later; writes images to disk")
     ap.add_argument("--rotate", type=int, default=0, choices=[0, 90, 180, 270],
                     help="clockwise rotation applied to every frame, for a camera mounted sideways or upside down "
                          "(the models expect an upright face)")
@@ -282,6 +285,7 @@ def main() -> None:
     out.start(clock=now)
     drv: Driver | None = None
     rec = None
+    raw = None
     times: list[float] = []  # read by finally, so it must exist before try
     try:
         shared, profiles = Shared(), Profiles()
@@ -289,6 +293,10 @@ def main() -> None:
             from wakeguard.recorder import Recorder
             rec = Recorder(a.record, fps=C.FPS)
             print(f"recording to {rec.path} (test/demo only)", flush=True)
+        if a.record_raw:
+            from wakeguard.recorder import Recorder
+            raw = Recorder(a.record_raw, fps=C.FPS, overlay=False, quality=90, backlog=6)
+            print(f"recording raw frames to {raw.path} (test/dev only)", flush=True)
         drv = Driver(mon, profiles, a.profile, a.mute, source=a.video or a.backend)
 
         if not a.no_web:
@@ -357,6 +365,8 @@ def main() -> None:
                 except Exception as e:  # noqa: BLE001  the optional preview must never stop the monitor
                     print(f"preview failed: {type(e).__name__}: {e}", flush=True)
             times.append(ms)
+            if raw is not None:
+                raw.write(img, None)  # never raises: a full queue drops the frame
             if rec is not None:
                 try:
                     rec.write(img, res.landmarks, state=o.state, kind=o.command.kind, led=o.command.led,
@@ -396,7 +406,7 @@ def main() -> None:
         # even if the one before fails.
         signal.signal(signal.SIGTERM, signal.SIG_IGN)
         signal.signal(signal.SIGINT, signal.SIG_IGN)
-        for step in (out.close, drv.end_trip if drv else None, rec.close if rec else None, cam.stop, face.close):
+        for step in (out.close, drv.end_trip if drv else None, rec.close if rec else None, raw.close if raw else None, cam.stop, face.close):
             if step is None:
                 continue
             try:
