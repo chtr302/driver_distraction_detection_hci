@@ -91,8 +91,11 @@ class Director:
                 break
         self.calm()
 
-        self.say("4 tắt tiếng", "Tốt. Bây giờ bấm nút tắt tiếng cảnh báo nhẹ trên laptop, nhìn bằng mắt, không cúi đầu.")
-        self.wait(lambda s: s.get("muted") is True, 40)
+        if self.status().get("muted") is True:  # already muted (e.g. the Settings default switch): nothing to wait for
+            self.say("4 tắt tiếng", "Tiếng cảnh báo nhẹ đang tắt sẵn.")
+        else:
+            self.say("4 tắt tiếng", "Tốt. Ở trang chủ, thẻ thao tác, bấm nút tắt tiếng cảnh báo nhẹ. Không cúi đầu.")
+            self.wait(lambda s: s.get("muted") is True, 40)
         time.sleep(1)
         for attempt in range(2):
             self.say("4 L3", "Đã tắt tiếng. Bây giờ nhắm mắt khoảng bốn giây.")
@@ -100,7 +103,7 @@ class Director:
                 break
         self.calm()
 
-        self.say("5 bật tiếng", "Còi vẫn kêu dù đã tắt tiếng. Bây giờ bấm bật lại tiếng, không cúi đầu.")
+        self.say("5 bật tiếng", "Còi vẫn kêu dù đã tắt tiếng. Ở trang chủ, bấm nút bật lại tiếng cảnh báo nhẹ. Không cúi đầu.")
         self.wait(lambda s: s.get("muted") is False, 40)
         time.sleep(1)
 
