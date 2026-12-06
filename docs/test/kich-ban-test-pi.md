@@ -23,7 +23,7 @@ Lệnh chạy, gõ trên Mac:
 ```bash
 ssh -4 e05-ptit@e05-ptit.local
 cd ~/wakeguard
-.venv/bin/python -m wakeguard.app --backend rpicam --profile <ten_nguoi_test> 2>&1 | tee /tmp/test_$(date +%H%M).log
+.venv/bin/python -m wakeguard.app --backend rpicam --rotate 180 --profile <ten_nguoi_test>   # --rotate: camera lắp ngược 2>&1 | tee /tmp/test_$(date +%H%M).log
 ```
 
 Mở trên điện thoại: `http://192.168.1.241:5051/`. Nếu IP đổi: chạy `hostname -I` trên Pi để xem.

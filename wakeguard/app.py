@@ -37,6 +37,11 @@ from wakeguard.vision.face_onnx import FaceOnnx
 from wakeguard.web import preview
 from wakeguard.vision.features import face_inputs
 
+def rotate_frame(rgb: np.ndarray, degrees: int) -> np.ndarray:
+    """Clockwise rotation by a multiple of 90 degrees (np.rot90 turns counter-clockwise, hence the minus)."""
+    return rgb if degrees % 360 == 0 else np.ascontiguousarray(np.rot90(rgb, k=-(degrees // 90)))
+
+
 def status_line(o: FrameOut, fps: float, ms: float) -> str:
     c = o.command
     ema = "  -  " if o.ema is None else f"{o.ema:+.2f}"
@@ -247,6 +252,9 @@ def main() -> None:
     ap.add_argument("--video", help="play this file as the camera (sets --backend video)")
     ap.add_argument("--camera", type=int, default=C.CAMERA_INDEX)
     ap.add_argument("--color", default="gray3", help="gray3 (as the training data) or rgb")
+    ap.add_argument("--rotate", type=int, default=0, choices=[0, 90, 180, 270],
+                    help="clockwise rotation applied to every frame, for a camera mounted sideways or upside down "
+                         "(the models expect an upright face)")
     ap.add_argument("--seconds", type=float, default=0, help="stop after this many seconds (0 = until Ctrl+C)")
     ap.add_argument("--show", action="store_true", help="preview window (dev only)")
     ap.add_argument("--mute", action="store_true", help="start muted (L2/L3 and distraction still sound)")
@@ -328,7 +336,7 @@ def main() -> None:
                 continue
             next_t = max(next_t + 1.0 / C.FPS, t - 0.5)  # fell behind: resync instead of bursting
             p0 = time.perf_counter()
-            img = apply_color_mode(fr.rgb, a.color)
+            img = apply_color_mode(rotate_frame(fr.rgb, a.rotate), a.color)
             h, w = img.shape[:2]
             res = face.detect(img)
             o = mon.step(t, face_inputs(res), w, h, muted=drv.muted)
