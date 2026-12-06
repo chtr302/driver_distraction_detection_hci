@@ -52,8 +52,8 @@ class Recorder:
         except queue.Full:
             self.dropped += 1
 
-    def _open(self, size: tuple[int, int]) -> None:
-        self._w = cv2.VideoWriter(str(self.path), cv2.VideoWriter_fourcc(*"MJPG"), self.fps, size)
+    def _open(self, size: tuple[int, int], color: bool) -> None:
+        self._w = cv2.VideoWriter(str(self.path), cv2.VideoWriter_fourcc(*"MJPG"), self.fps, size, color)
         if not self._w.isOpened():
             raise RuntimeError(f"cannot open video writer for {self.path}")
         self._w.set(cv2.VIDEOWRITER_PROP_QUALITY, self.quality)
@@ -65,9 +65,10 @@ class Recorder:
                 return
             rgb, landmarks, status, clock = item
             try:
-                img = draw(rgb, landmarks, clock=clock, **status) if self.overlay else cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)
+                # raw: one gray channel (the models see gray3, so nothing is lost) and a third of the encoding work
+                img = draw(rgb, landmarks, clock=clock, **status) if self.overlay else cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY)
                 if self._w is None:
-                    self._open((img.shape[1], img.shape[0]))
+                    self._open((img.shape[1], img.shape[0]), color=img.ndim == 3)
                 self._w.write(img)
                 self.frames += 1
             except Exception:  # noqa: BLE001  a bad frame is skipped; the recording goes on
