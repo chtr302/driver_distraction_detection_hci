@@ -26,7 +26,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from wakeguard.rules.water_tank import AlertManager
+from lab.baselines.mlp.water_tank import AlertManager
 from wakeguard.vision.capture import Cv2Source, apply_color_mode
 from wakeguard.config import MAX_SCORE, THRESHOLD_LV1, THRESHOLD_LV2
 from wakeguard.vision.features import BLEND_FEATURES, EAR_POINTS, EyeFeatureStream, baseline, raw_features

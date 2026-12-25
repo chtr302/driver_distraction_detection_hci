@@ -1,4 +1,6 @@
-import time, cv2, platform,os
+import cv2
+import platform
+import os
 import mediapipe as mp
 import numpy as np
 import pandas as pd
@@ -62,7 +64,7 @@ def normalize_landmarks(landmarks):
 def main():
     if not MODEL_PATH.exists():
         print(f"LOI: Khong tim thay model tai: {MODEL_PATH}")
-        print(f"Lenh tai: curl -L -o models/mediapipe/face_landmarker.task https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task")
+        print("Lenh tai: curl -L -o models/mediapipe/face_landmarker.task https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task")
         return
 
     DATA_DIR.mkdir(parents=True, exist_ok=True)

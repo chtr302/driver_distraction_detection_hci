@@ -6,7 +6,7 @@
 Each ONNX graph is one frame (lab/training/export_gru_onnx.Step): x (1, 15), h (1, H) -> z_episode, z_fatigue, h_next.
 Checks before writing rule.json: every ONNX model replays a 600-frame random sequence to within 1e-4 of the
 PyTorch full-sequence model, and the time for one frame of the whole ensemble on ONNX Runtime (1 thread).
-The rule is read by wakeguard/model/gru_alarm.GruAlarm; the tank stays in wakeguard/rules/water_tank (unchanged).
+The rule is read by wakeguard/model/gru_alarm.GruAlarm; the tank stays in lab/baselines/mlp/water_tank (unchanged).
 """
 from __future__ import annotations
 

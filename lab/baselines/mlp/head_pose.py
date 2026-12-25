@@ -53,8 +53,6 @@ def estimate_head_pose(landmarks, img_w, img_h):
     try:
         left_eye = _np(landmarks[33])
         right_eye = _np(landmarks[263])
-        nose = _np(landmarks[1])
-        chin = _np(landmarks[152])
         mouth_l = _np(landmarks[61])
         mouth_r = _np(landmarks[291])
     except Exception:

@@ -10,7 +10,7 @@ last-reviewed: 2026-11-23
 - `models/`: ONNX assets the runtime loads (`eye_gru_v3/`, `face_onnx/`); `mlp/` and `mediapipe/` are lab-only.
 - `lab/`: dev machine only (torch, pandas allowed): training, datasets, evaluation, camera bench, demo, the data
   collection tool, and the old MLP app kept as baseline B1.
-- `deploy/`: Dockerfile, later systemd units and the ESP32 firmware.
+- `deploy/`: Dockerfile and `requirements-pi.txt` (runtime packages only), later systemd units and the ESP32 firmware.
 - `tests/`: unit tests of rules and state machine, replay regression, runtime boundary.
 
 ```
@@ -23,11 +23,10 @@ wakeguard/
   model/gru_alarm.py   GRU v3 ensemble -> z, EMA
   rules/               pure functions of time in seconds, no I/O
     closure.py, drowsiness.py (L1, N arms), microsleep.py (L2/L3), distraction.py, health.py, arbiter.py
-    water_tank.py      old tank, used only by the MLP baseline and the webcam demo
   calibration/         Face ID-style gates, driver profiles (week 3)
   learning/bandit.py   Thompson sampling over L1 arms (week 3)
   io/                  patterns.py (one rhythm per layer), hal.py (Annunciator, GpioDriver, MockDriver);
-                       esp32.py next; feedback.py = old 3-level HAL, MLP baseline only
+                       esp32.py next
   events/              log.py (writer: one JSONL per trip in logs/, decisions only, no images, trip summary),
                        trips.py (read side: trip list, alerts; appends the driver's reviews)
   web/                 server.py (Flask: live status over SSE, actions, trips, reviews, device check, camera preview),
@@ -87,5 +86,7 @@ announced, never silent. Alert rules: `docs/design/scoring-water-tank.md`. Model
 `lab/eval/`; `tools/bench_{capture,web}.py` -> `lab/camera/`; `tools/demo_webcam.py` -> `lab/demo/`;
 `src/collect` -> `lab/collect`; `kaggle/` -> `lab/kaggle/` (generated kernels keep the old layout inside);
 `main.py`, `templates/`, `src/core/{models,vision}.py`, `src/muscle/head_pose.py`, `src/training/collector.py`
--> `lab/baselines/mlp/`; `Dockerfile` -> `deploy/` (still runs the MLP app until week 2).
+-> `lab/baselines/mlp/`; `Dockerfile` -> `deploy/`.
+2026-12-25: `wakeguard/rules/water_tank.py` and `wakeguard/io/feedback.py` -> `lab/baselines/mlp/` (only the MLP
+baseline and the webcam demo use them); the Dockerfile now runs `wakeguard.app`.
 Commands: `python -m tools.X` becomes `python -m lab.<group>.X`.

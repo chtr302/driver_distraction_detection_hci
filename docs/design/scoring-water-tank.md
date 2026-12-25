@@ -9,11 +9,11 @@ The layered rule below is implemented in `wakeguard/rules/` (closure, drowsiness
 arbiter), driven by `wakeguard/monitor.py` and `wakeguard/state_machine.py`; parameters in `wakeguard/config.py`
 ("ALERT RULES"); live app `python -m wakeguard.app`. Status: team lead agreed the direction on 2026-11-23
 ("đúng"); exact beep patterns still open (week 2).
-The old water tank (`wakeguard/rules/water_tank.py`: MAX_SCORE 150, LV1 50, LV2 100, +5 / -2) is kept only for the
+The old water tank (`lab/baselines/mlp/water_tank.py`: MAX_SCORE 150, LV1 50, LV2 100, +5 / -2) is kept only for the
 old MLP baseline and the webcam demo; the product no longer uses it.
 
 ## Alert outputs (decided 2026-11-06)
-| Level | Score | LED | Buzzer (`wakeguard/io/feedback.py`) | Mute |
+| Level | Score | LED | Buzzer (`lab/baselines/mlp/feedback.py`) | Mute |
 |---|---|---|---|---|
 | 0 safe | < 50 | green | silent | n/a |
 | 1 warning | 50–99 | yellow | one 0.15 s beep every 2 s | silences the buzzer |
@@ -95,7 +95,8 @@ Rules shared by all layers:
 A trip's alerts are the onsets that reached the driver: L1 of the active arm, L2, L3. The other L1 arms and the
 silent distraction rule are logged (`wakeguard/events/log.py`) but are not alerts. L2/L3 also record how long the
 eye closure lasted. The driver may answer "correct" / "wrong" per alert, during or after the trip (`review`
-records); the answers are stored only, nothing adapts from them yet. When a trip starts and ends, and the web API:
+records); since 2026-12-05 an answer about an L1 alert also updates the driver's bandit (`feedback-learning.md`
+"Runtime (T8)"), and nothing else adapts from them. When a trip starts and ends, and the web API:
 `docs/ARCHITECTURE.md`.
 
 ### Measured (`ncap.py`, `final.py`; out-of-fold, same awake hours)

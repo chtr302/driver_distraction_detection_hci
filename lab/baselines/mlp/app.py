@@ -3,7 +3,6 @@ import argparse
 import cv2
 import threading
 import time
-import numpy as np
 from flask import Flask, Response, jsonify, render_template
 from pathlib import Path
 
@@ -15,9 +14,9 @@ from wakeguard.config import (
 )
 from lab.baselines.mlp.models import load_onnx_model
 from lab.baselines.mlp.vision import build_face_detector, extract_landmarks, normalize_landmarks
-from wakeguard.rules.water_tank import AlertManager
+from lab.baselines.mlp.water_tank import AlertManager
 from lab.baselines.mlp.head_pose import HeadPoseCalibrator, estimate_head_pose, head_pose_state
-from wakeguard.io.feedback import FeedbackHAL
+from lab.baselines.mlp.feedback import FeedbackHAL
 
 import mediapipe as mp
 import logging

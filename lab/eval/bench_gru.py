@@ -10,7 +10,7 @@ Decision per frame, three ways:
   gru_offset  z - offset_driver > threshold_offset               (offset = median z over the driver's calibration
                                                                   frames at trip start; what the runtime can do)
   b0          B0 rule (eyeBlink over baseline, causal mean), fitted on the fold's NTHU training people
-Then read either the raw frame decision or the water tank fed by it (wakeguard/rules/water_tank.py constants: +5 per
+Then read either the raw frame decision or the water tank fed by it (lab/baselines/mlp/water_tank.py constants: +5 per
 drowsy frame, -2 otherwise, warning at 50, critical at 100; one update per frame at 12 fps; no face = not drowsy).
 Metrics:
   NTHU test person: event recall (alert level reached between event start and 1 s after its end), median time to
