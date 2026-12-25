@@ -7,6 +7,8 @@ wheels/
 *.egg-info
 .DS_Store
 .vscode
+.claude
+CLAUDE.md
 
 # Virtual environments
 .venv
@@ -17,5 +19,23 @@ uv.lock
 # Other
 data
 .python-version
-GEMINI.md
 docs/template_design_report.md
+
+# Training outputs (checkpoints, predictions, face sheets of dataset drivers)
+runs/
+
+# Kaggle kernel metadata holds the Kaggle username
+kernel-metadata.json
+
+# Trip event logs (wakeguard/events)
+logs/
+
+# Driver profiles (wakeguard/web/state.Profiles): personal data
+profiles/
+
+# Recordings of people and private working papers: kept on the team's machines, never in the public repo
+docs/E05_DDD_quay_*/
+docs/on-tap/
+docs/report/BAO-VE-HOI-DAP.*
+docs/report/REVIEW-*
+docs/diagrams/report/fig-3-7-2-calib.png

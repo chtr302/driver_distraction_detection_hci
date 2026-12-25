@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>E05_DDD · Giám sát tài xế</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="ui.css">
+<link rel="stylesheet" href="static/app.css">
+</head>
+<body>
+<div class="app" id="app">
+  <nav class="nav" aria-label="Mục chính">
+    <div class="brand">E05_DDD</div>
+    <a href="#/home" data-tab="home"><i aria-hidden="true">⌂</i>Trang chủ</a>
+    <a href="#/history" data-tab="history"><i aria-hidden="true">☰</i>Lịch sử</a>
+    <a href="#/drivers" data-tab="drivers"><i aria-hidden="true"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/></svg></i>Tài xế</a>
+    <a href="#/settings" data-tab="settings"><i aria-hidden="true">⚙</i>Cài đặt</a>
+    <div class="foot"><span class="pill conn-pill"></span><a class="foot-device" href="#/device" id="foot-device"></a></div>
+  </nav>
+  <div class="screen">
+    <div class="bar-top"><h1 id="title"></h1><span id="bar-pill"></span></div>
+    <div class="banner bad" id="conn" role="alert" hidden>Mất kết nối với thiết bị: màn hình không còn cập nhật</div>
+    <main class="content" id="view"></main>
+  </div>
+</div>
+<div class="toast" id="toast" role="status" hidden></div>
+<dialog class="confirm" id="dlg">
+  <h2 id="dlg-title"></h2>
+  <p class="muted" id="dlg-text"></p>
+  <div class="actions"><button class="btn" id="dlg-ok" type="button"></button><button class="btn ghost" id="dlg-no" type="button">Huỷ</button></div>
+</dialog>
+<script src="static/app.js"></script>
+</body>
+</html>

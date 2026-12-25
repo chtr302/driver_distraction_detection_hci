@@ -1,69 +1,63 @@
-# WakeGuard
-An embedded system for real-time, intelligent driver drowsiness and distraction detection.
+# E05_DDD
+Offline driver drowsiness and distraction monitor for the Raspberry Pi 4. A camera watches the driver's eyes and head;
+an RGB LED and a buzzer warn the driver; a phone on the same Wi-Fi shows the status and the trip history.
+Everything runs on the device: no cloud calls, no images written to disk. A few pictures of each
+alert stay in memory until the driver answers "Đúng" or "Sai".
 
-## Project Philosophy
-- **Edge First**: All processing is done locally on the Raspberry Pi 4 for maximum privacy and low latency. No internet connection is required for core functionality.
-- **Developer Experience**: The project is architected for a seamless cross-platform development workflow. Code and train on a powerful machine (macOS/Windows), then deploy the finalized runtime to the Raspberry Pi.
+## How it works
+camera (12 fps) -> face landmarks -> 15 features, relative to the driver's own calibration -> GRU ensemble and rules
+-> one alert at a time -> LED, buzzer, web app
 
-## Core Technology
-- **Hardware**: Raspberry Pi 4 Model B (4GB+), USB Webcam, Vibration Motors, Buzzer.
-- **Language**: Python 3.11+
-- **Package Manager**: `uv`
-- **AI Stack**:
-  - **Vision**: MediaPipe Face Landmarker (Tasks API).
-  - **Inference**: ONNX Runtime (for lightweight model execution).
-  - **Training**: PyTorch.
+| Alert | Fires when | Can be muted |
+|---|---|---|
+| L3 sleep | eyes closed for 3 s | no |
+| L2 microsleep | eyes closed for 2 s | no |
+| Camera fault | no frame for 2 s | - |
+| L1 drowsiness | 30% of the last 120 s scored drowsy by the GRU (default setting) | yes |
 
-## Installation & Setup
+A reinforcement-learning layer (Thompson sampling) picks one of four measured L1 settings per driver. It cannot change
+L2, L3 or the mute rules. All thresholds are in `wakeguard/config.py`.
 
-This project uses `uv` for fast and reliable dependency management.
+This is a graduation project, tested on public datasets and a small set of our own recordings. It is not a certified
+safety device.
 
-### 1. Prerequisite: Install `uv`
+## Layout
+| Folder | Content |
+|---|---|
+| `wakeguard/` | the product, the only code deployed to the Pi (numpy, onnxruntime, opencv, flask) |
+| `models/` | ONNX models |
+| `lab/` | training, evaluation, data collection, demo, and the first MLP version kept as a baseline |
+| `tests/` | unit tests, runtime boundary, safety lock |
+| `docs/` | design documents; start with `docs/ARCHITECTURE.md` |
+
+## Run on a laptop
+Python 3.11 or newer.
 ```bash
-# On macOS / Linux
-curl -LsSf https://astral.sh/uv/install.sh | sh
-
-# On Windows
-powershell -c "irm https://astral.sh/uv/install.ps1 | iex"
+python3 -m venv .venv && source .venv/bin/activate
+pip install -r deploy/requirements-pi.txt
+python -m wakeguard.app                     # webcam
+python -m wakeguard.app --video clip.mp4    # a recording instead of the camera
 ```
+Open http://localhost:5051/. Press "Bắt đầu chuyến"; the first 30 s are the calibration: look at the road, eyes open.
+Nothing is monitored before that. `--start-trip` skips the button; `--no-web` always does.
 
-### 2. Create Virtual Environment & Sync
-After cloning the repository, run this command from the project root. It will create a `.venv` and install all necessary packages from `pyproject.toml` and `uv.lock`.
-
+## Run on the Raspberry Pi
+Raspberry Pi OS with `rpicam-apps`, OV5647 camera, LED and buzzer wired as in `docs/design/hardware.md`.
 ```bash
-uv sync --dev
+python3 -m venv .venv
+.venv/bin/pip install -r deploy/requirements-pi.txt
+.venv/bin/python -m wakeguard.app --backend rpicam
 ```
-*The `--dev` flag installs development tools like `torch` and `pandas`.*
+`deploy/Dockerfile` builds the same runtime for USB cameras and video files; it has no access to the Pi camera stack.
+The app does not start by itself at boot yet.
 
-### 3. Download AI Model
-The data collector requires the MediaPipe Face Landmarker model.
-
+## Development
 ```bash
-# Create the directory if it doesn't exist
-mkdir -p src/models
-
-# Download the model
-curl -L -o src/models/face_landmarker.task https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task
+pip install -r requirements.txt pytest ruff basedpyright
+sh dev/install-hooks.sh       # runs the tests before every commit
+python3 -m pytest -q tests
+ruff check .
+basedpyright
 ```
-
-## Usage
-
-### Data Collection
-To contribute to the project's dataset, run the data collector wizard:
-```bash
-python src/training/collector.py
-```
-Follow the on-screen instructions. Refer to `docs/DATA_COLLECTION.md` for a detailed guide on each stage.
-
-### Model Training (Coming Soon)
-```bash
-python src/training/trainer.py
-```
-
-### Running the Main Application (Coming Soon)
-```bash
-python src/main.py
-```
-
-## Deployment (Docker -> Raspberry Pi)
-The final application will be packaged into a Docker container and deployed to the Raspberry Pi to run as a headless `systemd` service. The Docker setup is pending completion of the core logic.
+`tests/test_protected.py` fails when a safety rule, a model or a safety test changes. Such a change needs the team
+lead's approval. Training runs on Kaggle and needs PyTorch: `docs/design/pipeline-gru.md`.

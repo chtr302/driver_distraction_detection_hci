@@ -1,0 +1,7 @@
+{
+  "include": ["wakeguard", "dev"],
+  "pythonVersion": "3.11",
+  "typeCheckingMode": "standard",
+  "reportMissingImports": "warning",
+  "reportMissingModuleSource": "none"
+}

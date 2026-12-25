@@ -4,5 +4,4 @@ opencv-python-headless
 numpy<2.0.0
 onnxruntime>=1.23.2
 protobuf>=3.20.3
-python-dotenv>=1.2.1
 mediapipe==0.10.15

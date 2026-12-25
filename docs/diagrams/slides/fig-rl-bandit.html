@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Học tăng cường: Thompson chọn bộ tham số L1 cho từng tài xế</title>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500;600&family=Noto+Serif:ital@0;1&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --color-paper: #faf9f5; --color-ink: #141413; --color-muted: #6b6a65; --color-accent: #3f78ab; /* app tokens: wakeguard/web/static/ui.css */
+      --font-sans: 'Geist', system-ui, sans-serif;
+      --font-serif: 'Instrument Serif', 'Noto Serif', serif;
+      --font-mono: 'Geist Mono', ui-monospace, monospace;
+    }
+    body { font-family: var(--font-sans); background: var(--color-paper); color: var(--color-ink); }
+    svg { width: 1040px; display: block; }
+  </style>
+</head>
+<body>
+<!-- Slide figure (no header band: the slide has its own title). Facts: docs/design/feedback-learning.md,
+     wakeguard/rules/drowsiness.py DEFAULT_ARMS, wakeguard/config.py L1_BOUNDS / RL_REWARD_*. -->
+<svg viewBox="0 0 1040 596" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="t d">
+<title id="t">Học tăng cường: Thompson chọn bộ tham số L1 cho từng tài xế</title>
+<desc id="d">Vòng học bốn bước: đầu chuyến lấy mẫu Thompson chọn một bộ tham số L1, mỗi khung cả bốn bộ cùng chạy nhưng chỉ bộ được chọn phát tiếng, phản hồi của tài xế hoặc cảnh báo L2/L3 tạo phần thưởng, phần thưởng cập nhật phân phối Beta của cả bốn bộ. Bên phải là bảng bốn bộ tham số và giới hạn an toàn; bên dưới là kết quả mô phỏng.</desc>
+<defs>
+<marker id="arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#6b6a65"/></marker>
+<marker id="arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#3f78ab"/></marker>
+</defs>
+<rect width="1040" height="596" fill="#faf9f5"/>
+
+<!-- ===== loop: arrows first, boxes on top ===== -->
+<text x="30" y="24" fill="#6b6a65" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.14em">VÒNG HỌC THEO TỪNG TÀI XẾ</text>
+<line x1="280" y1="78" x2="398" y2="78" stroke="#3f78ab" stroke-width="1.6" marker-end="url(#arrow-accent)"/>
+<line x1="525" y1="116" x2="525" y2="194" stroke="#6b6a65" stroke-width="1.2" marker-end="url(#arrow)"/>
+<line x1="400" y1="234" x2="282" y2="234" stroke="#6b6a65" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#arrow)"/>
+<line x1="155" y1="196" x2="155" y2="118" stroke="#6b6a65" stroke-width="1.2" marker-end="url(#arrow)"/>
+
+<rect x="30" y="40" width="250" height="76" rx="6" fill="#e9eef2" stroke="#3f78ab" stroke-width="1.2"/>
+<rect x="42" y="52" width="92" height="14" rx="2" fill="transparent" stroke="rgba(20,20,19,0.40)" stroke-width="0.8"/>
+<text x="48" y="62" fill="rgba(20,20,19,0.8)" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.06em">1 · ĐẦU CHUYẾN</text>
+<text x="42" y="86" fill="#141413" font-size="13" font-weight="600" font-family="'Geist', system-ui, sans-serif">Lấy mẫu Thompson</text>
+<text x="42" y="103" fill="#6b6a65" font-size="10.5" font-family="'Geist Mono', ui-monospace, monospace">θₖ ~ Beta(αₖ, βₖ) → chọn θ lớn nhất</text>
+
+<rect x="400" y="40" width="250" height="76" rx="6" fill="#ffffff" stroke="#141413" stroke-width="1"/>
+<rect x="412" y="52" width="92" height="14" rx="2" fill="transparent" stroke="rgba(20,20,19,0.40)" stroke-width="0.8"/>
+<text x="418" y="62" fill="rgba(20,20,19,0.8)" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.06em">2 · MỖI KHUNG</text>
+<text x="412" y="86" fill="#141413" font-size="13" font-weight="600" font-family="'Geist', system-ui, sans-serif">Cả 4 bộ cùng chạy</text>
+<text x="412" y="103" fill="#6b6a65" font-size="10.5" font-family="'Geist Mono', ui-monospace, monospace">chỉ bộ được chọn phát tiếng</text>
+
+<rect x="400" y="196" width="250" height="76" rx="6" fill="#ffffff" stroke="#141413" stroke-width="1"/>
+<rect x="412" y="208" width="88" height="14" rx="2" fill="transparent" stroke="rgba(20,20,19,0.40)" stroke-width="0.8"/>
+<text x="418" y="218" fill="rgba(20,20,19,0.8)" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.06em">3 · PHẢN HỒI</text>
+<text x="412" y="242" fill="#141413" font-size="13" font-weight="600" font-family="'Geist', system-ui, sans-serif">Tài xế đánh giá, hoặc có L2/L3</text>
+<text x="412" y="259" fill="#6b6a65" font-size="10.5" font-family="'Geist Mono', ui-monospace, monospace">L2/L3 tự thành phản hồi</text>
+
+<rect x="30" y="196" width="250" height="76" rx="6" fill="#ffffff" stroke="#141413" stroke-width="1"/>
+<rect x="42" y="208" width="80" height="14" rx="2" fill="transparent" stroke="rgba(20,20,19,0.40)" stroke-width="0.8"/>
+<text x="48" y="218" fill="rgba(20,20,19,0.8)" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.06em">4 · CẬP NHẬT</text>
+<text x="42" y="242" fill="#141413" font-size="13" font-weight="600" font-family="'Geist', system-ui, sans-serif">Cộng thưởng vào cả 4 bộ</text>
+<text x="42" y="259" fill="#6b6a65" font-size="10.5" font-family="'Geist Mono', ui-monospace, monospace">α += r nếu r&gt;0, β += |r| nếu r&lt;0</text>
+
+<!-- arrow labels (masks after boxes, none overlaps a box) -->
+<rect x="303" y="62" width="72" height="14" rx="2" fill="#faf9f5"/>
+<text x="339" y="72" fill="#33689a" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">BỘ Aₖ KÊU</text>
+<rect x="533" y="148" width="74" height="14" rx="2" fill="#faf9f5"/>
+<text x="537" y="158" fill="#6b6a65" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.06em">CẢNH BÁO L1</text>
+<rect x="299" y="240" width="84" height="14" rx="2" fill="#faf9f5"/>
+<text x="341" y="250" fill="#6b6a65" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">PHẦN THƯỞNG</text>
+<rect x="163" y="150" width="70" height="14" rx="2" fill="#faf9f5"/>
+<text x="167" y="160" fill="#6b6a65" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.06em">CHUYẾN SAU</text>
+
+<!-- ===== reward table ===== -->
+<text x="30" y="306" fill="#6b6a65" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.14em">PHẦN THƯỞNG (BẢN CHẠY TRÊN PI)</text>
+<rect x="30" y="316" width="620" height="104" rx="6" fill="#ffffff" stroke="#e8e6dc" stroke-width="1"/>
+<text x="44" y="336" fill="#6b6a65" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.06em">TÍN HIỆU</text>
+<text x="420" y="336" fill="#6b6a65" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">BỘ ĐÃ BÁO</text>
+<text x="560" y="336" fill="#6b6a65" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">BỘ IM LẶNG</text>
+<line x1="30" y1="344" x2="650" y2="344" stroke="#e8e6dc" stroke-width="1"/>
+<text x="44" y="362" fill="#141413" font-size="12" font-family="'Geist', system-ui, sans-serif">Tài xế đánh giá cảnh báo L1 là “đúng”</text>
+<text x="420" y="362" fill="#141413" font-size="12" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">+1</text>
+<text x="560" y="362" fill="#141413" font-size="12" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">0</text>
+<text x="44" y="386" fill="#141413" font-size="12" font-family="'Geist', system-ui, sans-serif">Tài xế đánh giá cảnh báo L1 là “sai”</text>
+<text x="420" y="386" fill="#141413" font-size="12" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">−1</text>
+<text x="560" y="386" fill="#141413" font-size="12" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">+1</text>
+<text x="44" y="410" fill="#141413" font-size="12" font-family="'Geist', system-ui, sans-serif">Có L2/L3 (nhắm mắt ≥ 2 s), không cần bấm nút</text>
+<text x="420" y="410" fill="#141413" font-size="12" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">+1</text>
+<text x="560" y="410" fill="#141413" font-size="12" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">−1</text>
+
+<!-- ===== arms table ===== -->
+<text x="700" y="24" fill="#6b6a65" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.14em">4 BỘ THAM SỐ L1 (CÁC “TAY”)</text>
+<rect x="700" y="40" width="310" height="200" rx="6" fill="#ffffff" stroke="#e8e6dc" stroke-width="1"/>
+<text x="712" y="60" fill="#6b6a65" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.06em">BỘ</text>
+<text x="744" y="60" fill="#6b6a65" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.06em">CỬA SỔ · δ · TỈ LỆ</text>
+<text x="924" y="60" fill="#6b6a65" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="end" letter-spacing="0.06em">SAI/GIỜ</text>
+<text x="998" y="60" fill="#6b6a65" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="end" letter-spacing="0.06em">PHÁT HIỆN</text>
+<line x1="700" y1="68" x2="1010" y2="68" stroke="#e8e6dc" stroke-width="1"/>
+<text x="712" y="88" fill="#141413" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif">A1</text>
+<text x="744" y="88" fill="#141413" font-size="11" font-family="'Geist Mono', ui-monospace, monospace">60 s · 2,0 · 20%</text>
+<text x="924" y="88" fill="#141413" font-size="11" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="end">0,89</text>
+<text x="998" y="88" fill="#141413" font-size="11" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="end">0,72</text>
+<rect x="701" y="96" width="308" height="26" fill="#e9eef2"/>
+<text x="712" y="113" fill="#141413" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif">A2</text>
+<text x="744" y="113" fill="#141413" font-size="11" font-family="'Geist Mono', ui-monospace, monospace">120 s · 2,0 · 30%</text>
+<text x="924" y="113" fill="#141413" font-size="11" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="end">0,49</text>
+<text x="998" y="113" fill="#141413" font-size="11" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="end">0,60</text>
+<text x="712" y="140" fill="#141413" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif">A3</text>
+<text x="744" y="140" fill="#141413" font-size="11" font-family="'Geist Mono', ui-monospace, monospace">60 s · 3,0 · 10%</text>
+<text x="924" y="140" fill="#141413" font-size="11" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="end">0,41</text>
+<text x="998" y="140" fill="#141413" font-size="11" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="end">0,58</text>
+<text x="712" y="166" fill="#141413" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif">A4</text>
+<text x="744" y="166" fill="#141413" font-size="11" font-family="'Geist Mono', ui-monospace, monospace">120 s · 3,0 · 30%</text>
+<text x="924" y="166" fill="#141413" font-size="11" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="end">0,08</text>
+<text x="998" y="166" fill="#141413" font-size="11" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="end">0,40</text>
+<line x1="700" y1="180" x2="1010" y2="180" stroke="#e8e6dc" stroke-width="1"/>
+<text x="712" y="200" fill="#33689a" font-size="10.5" font-family="'Geist', system-ui, sans-serif">A2 mặc định: Beta(7, 3), các bộ khác Beta(5, 5)</text>
+<text x="712" y="218" fill="#6b6a65" font-size="10.5" font-family="'Geist', system-ui, sans-serif">Chưa có phản hồi: A2 kêu ở 67% số chuyến</text>
+<text x="712" y="233" fill="#6b6a65" font-size="9" font-family="'Geist Mono', ui-monospace, monospace">phát hiện: NTHU-18 · báo sai: 12,3 giờ tỉnh</text>
+
+<!-- ===== safety bounds ===== -->
+<rect x="700" y="260" width="310" height="160" rx="6" fill="#f0eee6" stroke="#6b6a65" stroke-width="1" stroke-dasharray="4,3"/>
+<text x="712" y="282" fill="#6b6a65" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.14em">GIỚI HẠN AN TOÀN</text>
+<text x="712" y="306" fill="#141413" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif">Chỉ chỉnh L1, trong khoảng cố định</text>
+<text x="712" y="326" fill="#6b6a65" font-size="10.5" font-family="'Geist Mono', ui-monospace, monospace">cửa sổ 60–120 s · δ 2,0–3,0 · tỉ lệ 0,1–0,5</text>
+<text x="712" y="352" fill="#141413" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif">Không có đường tới</text>
+<text x="712" y="372" fill="#6b6a65" font-size="10.5" font-family="'Geist Mono', ui-monospace, monospace">L2, L3, bộ phân xử, nút tắt tiếng</text>
+<text x="712" y="398" fill="#6b6a65" font-size="10.5" font-family="'Geist Mono', ui-monospace, monospace">kiểm thử: L2 = 2,0 s, L3 = 3,0 s</text>
+<text x="712" y="412" fill="#6b6a65" font-size="10.5" font-family="'Geist Mono', ui-monospace, monospace">với từng bộ (tests/test_bandit.py)</text>
+
+<!-- ===== simulation results ===== -->
+<line x1="30" y1="446" x2="1010" y2="446" stroke="rgba(20,20,19,0.10)" stroke-width="0.8"/>
+<text x="30" y="468" fill="#6b6a65" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.14em">KẾT QUẢ MÔ PHỎNG · 65 NGƯỜI · 22,8 GIỜ · SO VỚI LUÔN DÙNG A2</text>
+<rect x="30" y="480" width="316" height="64" rx="6" fill="#ffffff" stroke="#e8e6dc" stroke-width="1"/>
+<text x="44" y="508" fill="#141413" font-size="20" font-weight="600" font-family="'Geist', system-ui, sans-serif">0,33 <tspan fill="#6b6a65" font-size="13" font-weight="400">so với 0,65</tspan></text>
+<text x="44" y="530" fill="#6b6a65" font-size="10.5" font-family="'Geist Mono', ui-monospace, monospace">báo sai mỗi giờ</text>
+<rect x="362" y="480" width="316" height="64" rx="6" fill="#ffffff" stroke="#e8e6dc" stroke-width="1"/>
+<text x="376" y="508" fill="#141413" font-size="20" font-weight="600" font-family="'Geist', system-ui, sans-serif">0,62 <tspan fill="#6b6a65" font-size="13" font-weight="400">so với 0,52</tspan></text>
+<text x="376" y="530" fill="#6b6a65" font-size="10.5" font-family="'Geist Mono', ui-monospace, monospace">tỉ lệ phát hiện</text>
+<rect x="694" y="480" width="316" height="64" rx="6" fill="#ffffff" stroke="#e8e6dc" stroke-width="1"/>
+<text x="708" y="508" fill="#141413" font-size="20" font-weight="600" font-family="'Geist', system-ui, sans-serif">1–2 giờ</text>
+<text x="708" y="530" fill="#6b6a65" font-size="10.5" font-family="'Geist Mono', ui-monospace, monospace">trung vị để chọn đúng bộ (26 người)</text>
+<text x="30" y="568" fill="#6b6a65" font-size="12" font-style="italic" font-family="'Instrument Serif', 'Noto Serif', serif">In-sample: học và chấm trên cùng bản ghi; mô phỏng dùng bảng thưởng khác bản trên Pi (bỏ lỡ −5).</text>
+<text x="30" y="585" fill="#6b6a65" font-size="12" font-style="italic" font-family="'Instrument Serif', 'Noto Serif', serif">Trên dữ liệu NTHU giữ lại để kiểm tra, cố định A1 tốt ngang cá nhân hóa: cần dữ liệu chuyến lái thật dài hơn.</text>
+</svg>
+</body>
+</html>

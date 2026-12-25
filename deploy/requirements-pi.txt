@@ -1,0 +1,6 @@
+# Runtime packages of wakeguard/ (the only code deployed to the Pi). lab/ needs the root requirements.txt.
+flask
+numpy<2.0.0
+onnxruntime>=1.23.2
+opencv-python-headless
+RPi.GPIO; platform_machine == "aarch64"
