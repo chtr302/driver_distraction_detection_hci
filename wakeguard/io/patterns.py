@@ -1,16 +1,4 @@
-"""Buzzer rhythms. Why distinct: a driver with closed eyes cannot see the LED, so every layer must be told apart
-by sound alone (scoring-water-tank.md). Each pattern is a list of (on_s, off_s) steps; `repeat` patterns loop while
-their command holds, one-shot "chimes" play once.
-
-  l1           3 short beeps, once                 drowsiness: a nudge, not an alarm
-  yawn         2 medium beeps, once                yawn count reached: softer than l1 (can be muted)
-  notice       1 short beep, once                  no face (at most every 5 min)
-  fault        1 long beep, once per journey       the monitor cannot see
-  self_test    1 very short beep, at boot
-  distraction  double beep every ~1.5 s            head turned away (time set per driver)
-  microsleep   0.25 s on / 0.15 s off, fast        L2, cannot be muted
-  sleep        continuous tone                     L3, cannot be muted
-"""
+"""Buzzer rhythms, one per alert, so a driver with closed eyes can tell them apart."""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -18,6 +6,7 @@ from dataclasses import dataclass
 
 @dataclass(frozen=True)
 class Pattern:
+    """(on, off) times in seconds; repeats or plays once."""
     steps: tuple[tuple[float, float], ...]
     repeat: bool
 
@@ -26,7 +15,7 @@ class Pattern:
         return sum(a + b for a, b in self.steps)
 
     def is_on(self, elapsed: float) -> bool | None:
-        """Buzzer state `elapsed` seconds after the pattern started; None when a one-shot has finished."""
+        """Should the buzzer sound now? None when a one-time sound has ended."""
         if elapsed < 0:
             return False
         if self.repeat:

@@ -1,10 +1,5 @@
-"""L2 microsleep and L3 sleep from continuous eye closure (Euro NCAP Driver Engagement v1.1, 1.3.3-1.3.5).
-
-L2: closure >= 2.0 s; alert holds until the eyes have been open for 1 s.
-L3: closure >= 3.0 s; alert holds until the eyes have been open for 2 s. Closure >= 6 s adds "unresponsive".
-Neither can be muted and neither is touched by adaptation. "Open" means a frame that is not closed; a lost face is
-not open (a head drop must not end the alert), so the hold timer only runs on face frames with open eyes.
-"""
+"""L2 (eyes closed 2 s) and L3 (3 s). Cannot be muted.
+The alert ends once the eyes stay open for 1 s (L2) or 2 s (L3); a lost face does not end it."""
 from __future__ import annotations
 
 from wakeguard import config as C
@@ -20,7 +15,7 @@ class Microsleep:
         self._fired_l2 = self._fired_l3 = False
 
     def step(self, t: float, face: bool, closed: bool, closed_s: float) -> list[str]:
-        """Returns the onsets of this frame: any of "L2", "L3", "unresponsive"."""
+        """Returns the alerts that start on this frame."""
         ev = []
         if closed:
             self._open_since = None
@@ -33,7 +28,7 @@ class Microsleep:
             if closed_s >= C.L3_UNRESPONSIVE_S - EPS and not self.unresponsive:
                 self.unresponsive = True
                 ev.append("unresponsive")
-        elif face:  # eyes seen open
+        elif face:
             if self._open_since is None:
                 self._open_since = t
             open_s = t - self._open_since
@@ -41,5 +36,5 @@ class Microsleep:
             if self.level and open_s >= hold - EPS:
                 self.level, self.unresponsive = 0, False
             if not self.level:
-                self._fired_l2 = self._fired_l3 = False  # the next closure run may fire again
+                self._fired_l2 = self._fired_l3 = False
         return ev

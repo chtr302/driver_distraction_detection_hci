@@ -1,19 +1,12 @@
-"""Distraction: the head stays turned away from the calibration pose (long glance away from the road).
-
-Off road = face found and (|yaw - yaw_cal| > 25 deg or pitch - pitch_cal > 20 deg, i.e. looking down), or the face
-is lost right after an off-road frame (the head turned too far for the face model). Off-road time accumulates;
-on-road gaps shorter than 0.5 s do not reset it (head jitter). Fires at `need_s` (the driver's setting, one of
-DISTRACT_S_CHOICES, default 3 s), holds until 1 s back on the road.
-Measured 2026-11-23 on NTHU-18 (head_aside labels; chosen on the same data): 0.78 false/h on awake data,
-42% of head_aside runs >= 3 s reached. Head pose only: eye gaze is not used yet.
-"""
+"""Head turned away from the road (more than 25 deg sideways or 20 deg down) for need_s seconds.
+Uses the head pose only, not the gaze."""
 from __future__ import annotations
 
 import numpy as np
 
 from wakeguard import config as C
 
-PITCH, YAW = 10, 11  # indices in the 13 raw features
+PITCH, YAW = 10, 11  # positions in the 13 raw features
 EPS = 1e-6
 
 
@@ -42,13 +35,14 @@ class Distraction:
         self._need_s = float(s)
 
     def off_road(self, raw13: np.ndarray | None) -> bool:
+        """Is the head turned away? A face lost while looking away still counts."""
         if raw13 is None:
-            return self._prev_off  # face lost while looking away still counts
+            return self._prev_off
         return bool(abs(raw13[YAW] - self.base_yaw) > C.DISTRACT_YAW_DEG
-                    or raw13[PITCH] - self.base_pitch > C.DISTRACT_PITCH_DOWN_DEG)  # looking down: pitch goes up
+                    or raw13[PITCH] - self.base_pitch > C.DISTRACT_PITCH_DOWN_DEG)  # looking down raises the pitch
 
     def step(self, t: float, raw13: np.ndarray | None) -> bool:
-        """Returns True on the onset frame."""
+        """Adds up the time looking away; True on the frame the alert starts."""
         dt = 1.0 / C.FPS if self._prev_t is None else min(t - self._prev_t, 0.5)
         self._prev_t = t
         off = self.off_road(raw13)

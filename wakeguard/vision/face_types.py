@@ -1,4 +1,4 @@
-"""Face pipeline output shared by every backend (no mediapipe / onnxruntime import here)."""
+"""Result format of the face models."""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -6,7 +6,7 @@ from dataclasses import dataclass
 import numpy as np
 
 NUM_LANDMARKS = 478
-# Output order of face_landmarker.task (verified against the model, 2026-10-18)
+# Order of the blendshape model's outputs
 BLENDSHAPE_NAMES = (
     "_neutral", "browDownLeft", "browDownRight", "browInnerUp", "browOuterUpLeft", "browOuterUpRight",
     "cheekPuff", "cheekSquintLeft", "cheekSquintRight", "eyeBlinkLeft", "eyeBlinkRight",
@@ -24,9 +24,9 @@ FACE_BACKENDS = ("onnx", "mediapipe")
 
 @dataclass
 class FaceResult:
-    landmarks: np.ndarray | None    # (478, 3) float32, x/y normalized to image size, z on the x scale
-    blendshapes: np.ndarray | None  # (52,) float32, BLENDSHAPE_NAMES order
-    matrix: np.ndarray | None       # (4, 4) float32, canonical face -> camera (cm), MediaPipe axes
+    landmarks: np.ndarray | None    # (478, 3), x and y in 0-1
+    blendshapes: np.ndarray | None  # (52,), order of BLENDSHAPE_NAMES
+    matrix: np.ndarray | None       # (4, 4) head pose
 
     @property
     def found(self) -> bool:
@@ -34,7 +34,7 @@ class FaceResult:
 
 
 def open_face_pipeline(backend: str = "onnx"):
-    """Imported lazily so the ONNX path never loads mediapipe."""
+    """Opens the ONNX pipeline, or MediaPipe (lab only)."""
     if backend == "onnx":
         from wakeguard.vision.face_onnx import FaceOnnx
         return FaceOnnx()

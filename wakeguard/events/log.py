@@ -1,21 +1,5 @@
-"""Trip event log: one JSON object per line (JSONL), one file per trip, plus a summary at the end.
-
-Why: evidence for the report (what fired, when, in which state), the input of the RL layer (feedback buttons and
-alerts with the arm that produced them), and post-mortems. No image and no landmark is written: only decisions,
-timings and the settings that produced them.
-
-Records ("type"):
-  trip_start   trip_id (= file stem), driver, wall time, model version (rule.json sha256), alert parameters, active arm
-  state        state machine transition (from, to, reason)
-  event        rule onsets of a frame (L1:<arm>, L2, L3, unresponsive, distraction, no_face, face_back, slow, ...),
-               wall time; closed_s when the onset is L2/L3
-  closure      length of the eye closure behind an L2/L3 onset, written when it ends
-  command      the output command changed kind (kind, led, pattern, message)
-  user         driver action: mute, unmute, acknowledge, feedback (useful / false_alarm), recalibrate, end_trip
-  trip_end     summary: duration, time per state and command, counts per event, frame time median / p95
-  review       driver's answer about one alert (correct / wrong); may follow trip_end (wakeguard/events/trips.py)
-"t" is seconds since the app started. When a trip starts and ends is decided by wakeguard/app.py.
-"""
+"""Trip log: one file per trip, one JSON record per line. No images.
+Records state changes, alerts, button presses, learning updates and a summary at the end."""
 from __future__ import annotations
 
 import hashlib
@@ -36,31 +20,33 @@ PARAMS = ("FPS", "CALIB_S", "CLOSURE_BLINK_DELTA", "CLOSURE_EAR_RATIO", "L1_WIND
 
 
 def model_version(model_dir: Path = C.MODELS_DIR / "eye_gru_v3") -> str:
+    """Short hash of rule.json, to know which model made the log."""
     p = Path(model_dir) / "rule.json"
     return hashlib.sha256(p.read_bytes()).hexdigest()[:12] if p.exists() else "unknown"
 
 
 class EventLog:
+    """Writes the log of one trip."""
     def __init__(self, path: Path | None = None, *, source: str = "live", active_arm: str = "A2",
                  driver: str | None = None):
         if path is None:
             C.LOG_DIR.mkdir(parents=True, exist_ok=True)
             stem = time.strftime("trip_%Y%m%d_%H%M%S")
             path, n = C.LOG_DIR / f"{stem}.jsonl", 1
-            while path.exists():  # two trips within one second must not share a file
+            while path.exists():
                 path, n = C.LOG_DIR / f"{stem}_{n + 1}.jsonl", n + 1
         self.path = Path(path)
         self.active_arm = active_arm
         self.alerts = {level: 0 for level in LEVELS}
-        self._closure_s: float | None = None  # eye closure behind an L2/L3 onset, while it lasts
+        self._closure_s: float | None = None  # length of the current L2/L3 closure
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        # line-buffered: each record reaches the OS at once, so a crash or power cut loses at most the current line
+        # line-buffered: each record is handed to the OS at once
         self._f = open(self.path, "a", encoding="utf-8", buffering=1)
         self._last_kind: str | None = None
         self._last_state: str | None = None
         self._last_t: float | None = None
         self._t0: float | None = None
-        self.state_s: defaultdict[str | None, float] = defaultdict(float)  # seconds
+        self.state_s: defaultdict[str | None, float] = defaultdict(float)  # seconds per state
         self.kind_s: defaultdict[str | None, float] = defaultdict(float)
         self.events: Counter = Counter()
         self.users: Counter = Counter()
@@ -74,7 +60,7 @@ class EventLog:
         self._f.write(json.dumps(rec, ensure_ascii=False) + "\n")
 
     def frame(self, out, frame_ms: float | None = None) -> None:
-        """One processed frame (wakeguard.monitor.FrameOut). Writes only what changed."""
+        """Logs one frame, writing only what changed."""
         t = round(out.t, 3)
         if self._t0 is None:
             self._t0 = out.t
@@ -114,19 +100,22 @@ class EventLog:
             self._last_kind = c.kind
 
     def _end_closure(self, t: float) -> None:
+        """The eyes opened: write how long they were closed."""
         if self._closure_s:
             self._write({"type": "closure", "t": round(t, 3), "closed_s": self._closure_s})
         self._closure_s = None
 
     def record(self, t: float, type_: str, **info) -> None:
-        """Anything outside the per-frame path, e.g. a camera stall seen by the app loop."""
+        """Any other record, e.g. a camera fault."""
         self._write({"type": type_, "t": round(t, 3), **info})
 
     def user(self, t: float, action: str, **info) -> None:
+        """A button press by the driver."""
         self.users[action] += 1
         self._write({"type": "user", "t": round(t, 3), "action": action, **info})
 
     def summary(self) -> dict:
+        """Totals of the trip."""
         dur = (self._last_t - self._t0) if self._t0 is not None and self._last_t is not None else 0.0
         ms = np.array(self.frame_ms) if self.frame_ms else None
         return {"type": "trip_end", "duration_s": round(dur, 1),

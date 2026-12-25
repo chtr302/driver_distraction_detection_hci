@@ -1,11 +1,6 @@
-"""System life cycle. Why: an alert level alone cannot say "I am not working"; a safety monitor that is blind must
-announce it instead of reporting "awake".
+"""System states, so a blind monitor says so instead of looking fine.
 
-BOOT -> SELF_TEST -> CALIBRATING -> MONITORING <-> DEGRADED
-any state -> FAULT when the camera stalls; FAULT -> CALIBRATING (not calibrated yet) or MONITORING when frames return.
-L2/L3 run in CALIBRATING, MONITORING and DEGRADED (whenever a face is seen). L1 and distraction need a calibration,
-so they run in MONITORING and DEGRADED only.
-"""
+BOOT -> SELF_TEST -> CALIBRATING -> MONITORING <-> DEGRADED; FAULT when the camera stops."""
 from __future__ import annotations
 
 from enum import Enum
@@ -39,6 +34,7 @@ class StateMachine:
         self.history: list[tuple[float, str, str, str]] = []  # (t, from, to, reason)
 
     def go(self, t: float, new: State, reason: str = "") -> bool:
+        """Changes state; raises on a change that is not allowed."""
         if new == self.state:
             return False
         if new not in ALLOWED[self.state]:
@@ -47,7 +43,7 @@ class StateMachine:
         self.state, self.reason, self.since = new, reason, t
         return True
 
-    # --- events -------------------------------------------------------------------------------------------------
+    # --- events ---
     def self_test_done(self, t: float, ok: bool, reason: str = "") -> None:
         self.go(t, State.CALIBRATING if ok else State.FAULT, reason or ("self-test passed" if ok else "self-test failed"))
 
@@ -72,13 +68,16 @@ class StateMachine:
             self.go(t, State.FAULT, "camera stalled")
 
     def camera_back(self, t: float) -> None:
+        """Frames are back: continue, or calibrate if that was not done yet."""
         if self.state == State.FAULT:
             self.go(t, State.MONITORING if self.calibrated else State.CALIBRATING, "camera back")
 
     @property
     def runs_l2l3(self) -> bool:
+        """L2/L3 also run during calibration."""
         return self.state in (State.CALIBRATING, State.MONITORING, State.DEGRADED)
 
     @property
     def runs_l1(self) -> bool:
+        """L1 needs a finished calibration."""
         return self.state in (State.MONITORING, State.DEGRADED)

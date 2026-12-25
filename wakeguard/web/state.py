@@ -1,9 +1,5 @@
-"""State shared between the camera loop and the web server.
-
-Why a queue for actions: the engine (Monitor, Annunciator, EventLog) is touched by the camera loop only. Web
-requests run on other threads, so they post actions here and the loop applies them on its next frame; no lock is
-held across engine code, and every action is logged at the frame time it took effect.
-"""
+"""Data shared by the camera loop and the web server.
+Web requests only queue actions; the camera loop carries them out on its next frame."""
 from __future__ import annotations
 
 import json
@@ -17,8 +13,7 @@ from pathlib import Path
 from wakeguard import config as C
 from wakeguard.events import trips
 
-# action -> the only extra fields it may carry. Why: the camera loop passes them on as keyword arguments; an
-# unexpected key (e.g. "profile") once crashed it from a phone request (code review 2026-12-05).
+# action -> extra fields it may carry
 ACTIONS = {"mute": set(), "unmute": set(), "acknowledge": set(), "recalibrate": set(), "end_trip": set(),
            "feedback": {"value"}, "select_profile": {"name"}, "review": {"trip_id", "alert_id", "value"},
            "set_rules": {"distraction_alert", "distraction_s", "yawn_count"}}
@@ -27,6 +22,7 @@ NAME_RE = re.compile(r"^[\w .-]{1,32}$", re.UNICODE)
 
 
 class Shared:
+    """Latest status, waiting actions and preview image."""
     def __init__(self, history_s: float = 60.0):
         self._lock = threading.Lock()
         self._cond = threading.Condition(self._lock)
@@ -35,12 +31,12 @@ class Shared:
         self._hist: deque[tuple[float, float | None, float]] = deque(maxlen=int(history_s * C.FPS))
         self._events: deque[dict] = deque(maxlen=30)
         self.seq = 0
-        self._published: float | None = None  # monotonic time of the last publish, for the device check
+        self._published: float | None = None
         self._outputs: tuple[str, str] = ("unknown", "Chưa tự kiểm tra")
-        self._preview_asked: float | None = None   # monotonic time a phone last asked for the camera preview
+        self._preview_asked: float | None = None
         self._preview: tuple[float, bytes] | None = None
 
-    # --- written by the camera loop ---------------------------------------------------------------------------
+    # --- called by the camera loop ---
     @staticmethod
     def _trip_fields(trip: dict | None) -> dict:
         trip = trip or {}
@@ -59,6 +55,7 @@ class Shared:
 
     def publish(self, out, *, fps: float, ms: float, muted: bool, profile: str, calib_progress: float,
                 trip: dict | None = None, learning: dict | None = None, settings: dict | None = None) -> None:
+        """The camera loop stores the status of this frame."""
         c = out.command
         with self._cond:
             self.seq += 1
@@ -83,7 +80,7 @@ class Shared:
             self._cond.notify_all()
 
     def publish_fault(self, t: float, cmd, muted: bool, profile: str, trip: dict | None = None) -> None:
-        """No frames from the camera. cmd is what the driver sees and hears: the fault, or an L3 that is still held."""
+        """Status while the camera sends nothing."""
         with self._cond:
             self.seq += 1
             self._snap = {**self._snap, "seq": self.seq, "t": round(t, 2), "state": "FAULT", "kind": cmd.kind,
@@ -93,10 +90,11 @@ class Shared:
             self._published = time.monotonic()
             self._cond.notify_all()
 
-    PREVIEW_HOLD_S = 3.0   # keep making previews this long after the last request
-    PREVIEW_MAX_AGE_S = 2.0  # an older preview is not served: the camera loop has stopped
+    PREVIEW_HOLD_S = 3.0   # seconds after the last request
+    PREVIEW_MAX_AGE_S = 2.0  # seconds; older pictures are not shown
 
     def preview_wanted(self) -> bool:
+        """Did a phone ask for the picture in the last few seconds?"""
         with self._lock:
             return self._preview_asked is not None and time.monotonic() - self._preview_asked < self.PREVIEW_HOLD_S
 
@@ -105,13 +103,15 @@ class Shared:
             self._preview = (time.monotonic(), jpeg)
 
     def take_actions(self) -> list[dict]:
+        """Hands all waiting actions to the camera loop."""
         with self._lock:
             out = list(self._actions)
             self._actions.clear()
             return out
 
-    # --- read / written by the web server ---------------------------------------------------------------------
+    # --- called by the web server ---
     def post(self, action: str, **info) -> None:
+        """Checks an action from the web and queues it."""
         if action not in ACTIONS:
             raise ValueError(f"unknown action {action}")
         extra = set(info) - ACTIONS[action]
@@ -140,7 +140,7 @@ class Shared:
             self._actions.append({"action": action, **info})
 
     def want_preview(self) -> bytes | None:
-        """A phone asks for the camera picture: note it (the loop starts making them) and return the latest fresh one."""
+        """Asks for a preview and returns the latest fresh one."""
         with self._lock:
             now = time.monotonic()
             self._preview_asked = now
@@ -149,6 +149,7 @@ class Shared:
             return self._preview[1]
 
     def snapshot(self, with_history: bool = False) -> dict:
+        """A copy of the latest status."""
         with self._lock:
             s = dict(self._snap)
             if with_history:
@@ -157,7 +158,7 @@ class Shared:
             return s
 
     def device(self) -> list[dict]:
-        """Device check. "unknown" whenever nothing measures it: never a guessed "ok"."""
+        """Device check; "unknown" for anything not measured."""
         with self._lock:
             snap, published, outputs = self._snap, self._published, self._outputs
         if published is None:
@@ -166,7 +167,7 @@ class Shared:
             camera = ("fail", (snap.get("kind") == "fault" and snap.get("message")) or "Camera không gửi hình")
         elif time.monotonic() - published > C.CAMERA_STALL_S:
             camera = ("unknown", "Không có dữ liệu mới từ camera")
-        elif 0 < snap.get("fps", 0) < C.MIN_FPS:  # fps is 0 until the first measuring window is full
+        elif 0 < snap.get("fps", 0) < C.MIN_FPS:  # 0 = not measured yet
             camera = ("warn", f"Xử lý chậm: {snap['fps']} khung hình/giây")
         else:
             camera = ("ok", "Camera đang gửi hình")
@@ -176,25 +177,24 @@ class Shared:
         return [{"id": i, "status": s, "detail": d} for i, (s, d) in rows]
 
     def wait(self, after_seq: int, timeout: float = 1.0) -> dict:
+        """Waits for a status newer than after_seq."""
         with self._cond:
             self._cond.wait_for(lambda: self.seq > after_seq, timeout=timeout)
             return dict(self._snap)
 
 
 class ProfileClash(ValueError):
-    """Two names map to one file (spaces become "_"): the other driver's profile must not be touched."""
+    """Two driver names would share one file."""
 
 
 class Profiles:
-    """Driver profiles: one JSON file per driver (name, created, trips, last baseline). Why: a car may have several
-    drivers, and calibration, offsets and later the RL posterior belong to one person; the wrong profile could hide
-    real drowsiness. Today the trip still calibrates on its own first 30 s; the profile names whose data it is."""
+    """Driver profiles, one JSON file each."""
 
     def __init__(self, folder: Path = C.PROFILE_DIR):
         self.folder = Path(folder)
         try:
             self.folder.mkdir(parents=True, exist_ok=True)
-        except OSError as e:  # the monitor runs without saved profiles
+        except OSError as e:
             print(f"profile folder {self.folder}: {e}", flush=True)
 
     def _path(self, name: str) -> Path:
@@ -214,11 +214,8 @@ class Profiles:
         return out
 
     def load(self, name: str) -> dict:
-        """The driver's profile, or a new one.
-        - Unreadable file (power cut while writing before saves were atomic, edited by hand): moved aside as
-          *.corrupt-<time>[-n] and replaced; if even that fails, a new profile is used. It must never stop the monitor.
-        - Readable file of another name ("An Nguyen" vs "An_Nguyen" share a file): ProfileClash, the file is left
-          untouched (moving it aside lost that driver's trips and RL posterior, code review 2026-12-05)."""
+        """The driver's profile, or a new one. A damaged file is set aside, not deleted.
+        Raises ProfileClash if the file belongs to another name."""
         p = self._path(name)
         if not p.exists():
             return self._new(name)
@@ -248,7 +245,7 @@ class Profiles:
         return {"name": name, "created": time.strftime("%Y-%m-%dT%H:%M:%S"), "trips": 0}
 
     def save(self, prof: dict) -> None:
-        """Atomic: write a temp file, then rename over the old one, so a power cut leaves the old or the new file."""
+        """Writes a temp file, then renames it, so a power cut cannot leave half a file."""
         p = self._path(prof["name"])
         tmp = p.with_name(p.name + ".tmp")
         with open(tmp, "w", encoding="utf-8") as f:

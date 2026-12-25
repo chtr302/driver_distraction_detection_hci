@@ -82,6 +82,15 @@ Priority when several hold (`arbiter.py`): L3 > L2 > fault > distraction > L1 > 
 Slow processing (< 8 fps over 5 s) also gives DEGRADED. L2/L3 hold their alert while it is active: a second closure
 run before the eyes have been open 1 s (2 s for L3) continues the same alert instead of starting a new one.
 
+**Where three settings come from** (moved here from code comments, 2026-12-25):
+- *Eyes used before calibration ends* (`POP_BASE_BLINK`, `POP_BASE_EAR`): median calibration baseline of 2,484
+  public-data sessions (2026-11-23).
+- *Head turned away*, 3 s: measured 2026-11-23 on NTHU-18 `head_aside` labels, chosen on the same data: 0.78 false/h on
+  awake data, 42% of the runs of 3 s or more reached. Measured with the wrong pitch sign (see below).
+- *Yawn*, jawOpen 0.4 for 1.0 s: chosen 2026-12-21 on own data (10 sessions, 9 people, 60 acted yawns, 4 min of talking;
+  labels lag the script, so a yawn counts within 5 s after its label): 18 of 60 yawns caught, 1 count in all the
+  talking, 0 in normal driving and eye/nod segments. Acted yawns are short; real ones are longer.
+
 **Corrections of 2026-12-25** (code review):
 - *Short face loss.* A face lost for up to 0.5 s (`closure.FACE_GAP_S`, chosen, not tuned) pauses the closure count; one
   lost frame used to put it back to 0. Nothing fires during the pause. On 10 own sessions and 2 Pi takes (0.75 h) the

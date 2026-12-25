@@ -1,20 +1,4 @@
-"""E05_DDD product app: camera -> face -> Monitor (calibration, GRU, rules, state machine) -> LED / buzzer.
-
-    python -m wakeguard.app                          # laptop webcam (dev), console status once per second
-    python -m wakeguard.app --backend rpicam         # Pi camera
-    python -m wakeguard.app --seconds 60 --show      # stop after 60 s, preview window with the status
-    python -m wakeguard.app --video clip.mp4         # a recording played in real time (dev, demo fallback)
-Dashboard: http://<host>:5051/ (wakeguard/web); --no-web to run without it.
-
-Frames are processed at 12 fps (the GRU's training rate); extra camera frames are dropped. A camera that delivers
-nothing for CAMERA_STALL_S puts the system in FAULT, which is announced (never a silent "awake").
-Outputs: wakeguard/io/hal.Annunciator (one buzzer rhythm per layer, GPIO on the Pi, a recording mock elsewhere).
-Self-test at boot: models load, the camera delivers a frame within 3 s, the LED/buzzer driver accepts commands.
-Trips: one log file each. A trip starts when a calibration completes and no trip is running; it ends on the
-"end_trip" action, on shutdown (Ctrl+C or SIGTERM) or when the driver changes. Outside a trip nothing is logged.
-Learning (wakeguard/learning): each trip start picks the sounding L1 arm from the driver's posterior; alert reviews
-and L2/L3 closures update it. Outside a trip only a review writes (to that trip's log and its driver's profile).
-"""
+"""Main program: camera -> face -> Monitor -> LED, buzzer and web page."""
 from __future__ import annotations
 
 import argparse
@@ -39,7 +23,7 @@ from wakeguard.vision.features import face_inputs, jaw_open
 
 
 def say(text: str) -> None:
-    """Status line for a person or the service log. A full disk behind stdout must never stop the monitor."""
+    """Prints a status line; a full disk must not stop the monitor."""
     try:
         print(text, flush=True)
     except OSError:
@@ -47,11 +31,12 @@ def say(text: str) -> None:
 
 
 def rotate_frame(rgb: np.ndarray, degrees: int) -> np.ndarray:
-    """Clockwise rotation by a multiple of 90 degrees (np.rot90 turns counter-clockwise, hence the minus)."""
+    """Rotates the image clockwise by a multiple of 90 degrees."""
     return rgb if degrees % 360 == 0 else np.ascontiguousarray(np.rot90(rgb, k=-(degrees // 90)))
 
 
 def status_line(o: FrameOut, fps: float, ms: float) -> str:
+    """One line of status for the terminal."""
     c = o.command
     ema = "  -  " if o.ema is None else f"{o.ema:+.2f}"
     return (f"[{o.t:7.1f}s] {o.state:11s} {c.kind:11s} face {'Y' if o.face else 'n'}  ema {ema}  "
@@ -60,33 +45,32 @@ def status_line(o: FrameOut, fps: float, ms: float) -> str:
 
 
 class Driver:
-    """Applies the dashboard's queued actions and owns the trip log, both on the camera loop's thread
-    (see wakeguard/web/state.py)."""
+    """The current driver: profile, settings, learning and trip log."""
 
     def __init__(self, mon: Monitor, profiles: Profiles, name: str, muted: bool, source: str,
                  rng: np.random.Generator | None = None):
         self.mon, self.profiles, self.source = mon, profiles, source
         self.rng = rng or np.random.default_rng()
         self._now = 0.0
-        self._onsets: list[tuple[float, str]] = []  # L1 onsets of every arm in the running trip
-        self._pending: dict[int, tuple[float, str]] = {}  # reviews waiting for their window: alert_id -> (t, value)
-        self._closure_counted = False  # one implicit reward per L2/L3 alert
-        self.log: EventLog | None = None  # open only while a trip runs
+        self._onsets: list[tuple[float, str]] = []
+        self._pending: dict[int, tuple[float, str]] = {}  # alert_id -> (time, answer)
+        self._closure_counted = False
+        self.log: EventLog | None = None
         self._trip_t0 = 0.0
         self.muted = muted
-        self._unsaved = False  # True: this profile lives in memory only
+        self._unsaved = False  # True: profile kept in memory only
         try:
             self.profile = profiles.load(name)
-        except (OSError, ValueError) as e:  # storage trouble or a name clash must not keep the monitor from starting
+        except (OSError, ValueError) as e:
             say(f"profile {name!r} not loaded ({e}): a temporary one is used, nothing learned in it is kept")
-            self.profile, self._unsaved = profiles._new(name), True  # never written: the file may be someone else's
+            self.profile, self._unsaved = profiles._new(name), True
         self._save_profile()
         self._load_bandit()
         self._load_rules()
-        self.last_alert: dict | None = None  # most recent alert command, for feedback context (RL input)
+        self.last_alert: dict | None = None
 
     def _save_profile(self) -> None:
-        """The current driver's profile. A disk that refuses the write costs the learning, never the monitoring."""
+        """Saves the profile; a write error is reported, not raised."""
         if self._unsaved:
             return
         try:
@@ -94,9 +78,9 @@ class Driver:
         except OSError as e:
             say(f"profile not saved: {e}")
 
-    # --- driver settings: distraction time and yawn count, each only from its fixed list of choices ----------------
+    # --- driver settings ---
     def _load_rules(self) -> None:
-        """The profile's settings; a missing or out-of-range value falls back to the default."""
+        """Loads the driver's alert settings; a bad value falls back to the default."""
         saved = self.profile.get("rules")
         if not isinstance(saved, dict):
             saved = {}
@@ -118,6 +102,7 @@ class Driver:
                 "distraction_choices": list(C.DISTRACT_S_CHOICES), "yawn_choices": list(C.YAWN_COUNT_CHOICES)}
 
     def _set_rules(self, act: dict) -> None:
+        """Applies and saves settings changed in the app."""
         r = self.mon.rules
         if "distraction_alert" in act:
             r.distraction_alerts = act["distraction_alert"]
@@ -129,7 +114,7 @@ class Driver:
                                  "yawn_count": r.yawn.need}
         self._save_profile()
 
-    # --- learning (RL): chooses among DEFAULT_ARMS only; L2/L3, mute and arbiter rules are out of its reach -----
+    # --- learning: only chooses the L1 arm, never touches L2/L3 ---
     def _load_bandit(self) -> None:
         self.bandit = rl.Bandit.from_dict(self.profile.get("bandit"), self.rng)
         self._refresh_probs()
@@ -142,7 +127,7 @@ class Driver:
         return {"arm": self.mon.rules.drowsy.active, "probs": self.probs, "updates": self.bandit.updates}
 
     def _update(self, driver: str, rewards: dict, revert: dict | None = None) -> dict:
-        """Moves one driver's posterior and saves it; returns what the rl_update record says."""
+        """Applies rewards to one driver's bandit and saves it."""
         current = driver == self.profile["name"]
         prof = self.profile if current else self.profiles.load(driver)
         b = self.bandit if current else rl.Bandit.from_dict(prof.get("bandit"), self.rng)
@@ -158,7 +143,7 @@ class Driver:
         return {"arms": rewards, **({"reverted": revert} if revert else {}), "posterior": prof["bandit"]["arms"]}
 
     def _review_update(self, path, driver: str, alert_id: int, value: str, onsets, t_alert: float) -> dict | None:
-        """None when this answer was already counted; a changed answer replaces the earlier one."""
+        """Learns from one answer; a changed answer replaces the earlier one."""
         done = [r for r in trips._records(path) if r.get("type") == "rl_update" and r.get("alert_id") == alert_id]
         if done and done[-1].get("value") == value:
             return None
@@ -166,8 +151,7 @@ class Driver:
         return {"reason": f"review_{value}", "alert_id": alert_id, "value": value, **info}
 
     def _review(self, t: float, trip_id: str, alert_id: int, value: str) -> None:
-        """A saved review of an L1 alert. During its trip it waits until RL_WINDOW_S after the alert (arms may
-        still fire); after the trip it counts at once, without an EMA check."""
+        """Handles a correct/wrong answer to an L1 alert. During the trip it waits until RL_WINDOW_S after the alert."""
         path = trips.trip_path(C.LOG_DIR, trip_id)
         if path is None:
             return
@@ -182,12 +166,13 @@ class Driver:
             self._mature(t)
             return
         info = self._review_update(path, driver, alert_id, value, onsets, t_alert)
-        if info is not None:  # no "t": the record belongs to a finished trip, not to this run's clock
+        if info is not None:  # the trip is over, so no trip time
             with open(path, "a", encoding="utf-8") as f:
                 f.write(json.dumps({"type": "rl_update", "wall": time.strftime("%Y-%m-%dT%H:%M:%S"), **info},
                                    ensure_ascii=False) + "\n")
 
     def _mature(self, t: float, everything: bool = False) -> None:
+        """Learns from the answers that have waited long enough."""
         if self.log is None:
             return
         for alert_id, (t_alert, value) in list(self._pending.items()):
@@ -198,31 +183,34 @@ class Driver:
                     self.log.record(t, "rl_update", **info)
 
     def _learn_frame(self, o: FrameOut) -> None:
+        """Collects L1 events and learns once from each L2/L3 closure."""
         if self.log is None:
             return
         self._onsets += [(o.t, e) for e in o.onsets if e.startswith("L1:")]
         if self.mon.rules.micro.level == 0:
             self._closure_counted = False
         if ("L2" in o.onsets or "L3" in o.onsets) and not self._closure_counted and self.mon.sm.runs_l1:
-            self._closure_counted = True  # L1 arms were running, so "silent" means something
+            self._closure_counted = True
             info = self._update(self.profile["name"], rl.closure_rewards(self._onsets, o.t))
             self.log.record(o.t, "rl_update", reason="closure", **info)
         self._mature(o.t)
 
     def _flush_reviews(self) -> None:
+        """Learns from all waiting answers now (the trip is ending)."""
         if self.log is None:
             return
         try:
             self._mature(self._now, everything=True)
-        except (OSError, ValueError, KeyError, TypeError) as e:  # learning must never stop the monitor
+        except (OSError, ValueError, KeyError, TypeError) as e:
             say(f"learning update failed: {e}")
         self._pending.clear()
 
-    # --- trips ------------------------------------------------------------------------------------------------
+    # --- trips ---
     def start_trip(self, t: float) -> None:
+        """The bandit picks the L1 arm, then the trip log opens."""
         self._refresh_probs()
         arm = self.bandit.sample() if C.RL_ENABLED else DEFAULT_ARM
-        self.mon.rules.drowsy.active = arm  # before the log opens: trip_start.active_arm names it
+        self.mon.rules.drowsy.active = arm
         self._onsets, self._pending, self._closure_counted = [], {}, False
         self.log = EventLog(source=self.source, active_arm=self.mon.rules.drowsy.active, driver=self.profile["name"])
         self._trip_t0 = t
@@ -235,6 +223,7 @@ class Driver:
         say(f"trip started: {self.log.path}")
 
     def end_trip(self) -> None:
+        """Finishes learning and closes the trip log."""
         if self.log is None:
             return
         self._flush_reviews()
@@ -251,14 +240,15 @@ class Driver:
         if self.log is not None:
             self.log.record(t, type_, **info)
 
-    # --- per frame and per action -------------------------------------------------------------------------------
+    # --- per frame and per action ---
     def note_frame(self, o: FrameOut, ms: float) -> None:
+        """After each frame: remember the last alert, start a trip once calibrated, write the log, learn."""
         self._now = o.t
         if o.command.kind in ("drowsy", "microsleep", "sleep", "distracted", "yawn") and (
                 self.last_alert is None or self.last_alert["kind"] != o.command.kind or o.onsets):
             self.last_alert = {"kind": o.command.kind, "t": round(o.t, 2), "events": list(o.onsets)}
         if "calibrated" in o.onsets and self.mon.base is not None:
-            if self.log is None:  # a recalibration during a trip stays in that trip
+            if self.log is None:
                 self.start_trip(o.t)
             self.profile["last_baseline"] = [round(float(v), 5) for v in self.mon.base]
             self.profile["last_calibrated"] = time.strftime("%Y-%m-%dT%H:%M:%S")
@@ -268,15 +258,16 @@ class Driver:
             if C.RL_ENABLED:
                 try:
                     self._learn_frame(o)
-                except (OSError, ValueError, KeyError, TypeError) as e:  # learning must never stop the monitor
+                except (OSError, ValueError, KeyError, TypeError) as e:
                     say(f"learning update failed: {e}")
 
     def apply(self, t: float, act: dict) -> None:
+        """Carries out one button press from the web page."""
         a = act["action"]
-        if a == "review":  # may concern a finished trip; the review record is the log of this action
+        if a == "review":
             try:
                 trips.append_review(C.LOG_DIR, act["trip_id"], act["alert_id"], act["value"])
-            except (OSError, ValueError) as e:  # a failed review must never stop the monitor
+            except (OSError, ValueError) as e:
                 say(f"review not saved: {e}")
                 return
             if C.RL_ENABLED:
@@ -297,16 +288,16 @@ class Driver:
         elif a == "set_rules":
             self._set_rules(act)
         elif a == "select_profile":
-            new = self.profiles.load(act["name"])  # may refuse (name clash): then nothing below has happened
+            new = self.profiles.load(act["name"])  # raises on a name clash
             changed = act["name"] != driver_before
             if changed:
-                self._flush_reviews()  # they belong to the driver of this trip
+                self._flush_reviews()
                 self.last_alert = None
             self.profile, self._unsaved = new, False
             self._save_profile()
             self._load_bandit()
             self._load_rules()
-            self.mon.recalibrate(t, new_driver=changed)  # a new driver needs their own baseline and offset
+            self.mon.recalibrate(t, new_driver=changed)
         info = {k: v for k, v in act.items() if k != "action"}
         if a == "feedback":
             o = self.mon.rules
@@ -319,6 +310,7 @@ class Driver:
 
 
 def main() -> None:
+    """Starts everything, then handles one camera frame per loop."""
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--backend", default="cv2", choices=["cv2", "rpicam", "picamera2", "video"])
     ap.add_argument("--video", help="play this file as the camera (sets --backend video)")
@@ -350,17 +342,17 @@ def main() -> None:
     t0 = time.monotonic()
     now = lambda: time.monotonic() - t0  # noqa: E731
 
-    def stop(*_):  # systemd stops the service with SIGTERM: end the trip as on Ctrl+C
+    def stop(*_):
         raise KeyboardInterrupt
-    signal.signal(signal.SIGTERM, stop)  # before the outputs start: from then on, every exit goes through finally
-    if signal.getsignal(signal.SIGHUP) != signal.SIG_IGN:  # a closed SSH session; under nohup it stays ignored
+    signal.signal(signal.SIGTERM, stop)
+    if signal.getsignal(signal.SIGHUP) != signal.SIG_IGN:  # SSH session closed
         signal.signal(signal.SIGHUP, stop)
     out = Annunciator()
     out.start(clock=now)
     drv: Driver | None = None
     rec = None
     raw = None
-    times: list[float] = []  # read by finally, so it must exist before try
+    times: list[float] = []
     try:
         shared, profiles = Shared(), Profiles()
         if a.record:
@@ -380,7 +372,7 @@ def main() -> None:
 
         cam.start()
         first = None
-        while first is None and now() < 3.0:  # self-test: models loaded above; the camera must deliver a frame
+        while first is None and now() < 3.0:  # self-test: a frame within 3 s
             first = cam.read()
         io_ok = out.self_test(clock=now)
         reason = "" if first is not None and io_ok else ("no camera frame in 3 s" if first is None else "LED/buzzer driver")
@@ -401,7 +393,7 @@ def main() -> None:
             for act in shared.take_actions():
                 try:
                     drv.apply(t, act)
-                except Exception as e:  # noqa: BLE001  a bad driver action must never stop the monitor
+                except Exception as e:  # noqa: BLE001
                     say(f"action {act.get('action')} failed: {type(e).__name__}: {e}")
             if fr is None:
                 if t - last_frame_t > C.CAMERA_STALL_S:
@@ -423,7 +415,7 @@ def main() -> None:
             mon.sm.camera_back(t)
             if t < next_t:
                 continue
-            next_t = max(next_t + 1.0 / C.FPS, t - 0.5)  # fell behind: resync instead of bursting
+            next_t = max(next_t + 1.0 / C.FPS, t - 0.5)  # after a delay, do not rush to catch up
             p0 = time.perf_counter()
             img = apply_color_mode(rotate_frame(fr.rgb, a.rotate), a.color)
             h, w = img.shape[:2]
@@ -431,26 +423,26 @@ def main() -> None:
             o = mon.step(t, face_inputs(res), w, h, muted=drv.muted, jaw=jaw_open(res))
             out.update(t, o.command, drv.muted)
             ms = (time.perf_counter() - p0) * 1000
-            if t - last_preview >= preview.INTERVAL_S and shared.preview_wanted():  # only while a phone looks
+            if t - last_preview >= preview.INTERVAL_S and shared.preview_wanted():
                 last_preview = t
                 try:
                     shared.set_preview(preview.render(img, res.landmarks))
-                except Exception as e:  # noqa: BLE001  the optional preview must never stop the monitor
+                except Exception as e:  # noqa: BLE001
                     say(f"preview failed: {type(e).__name__}: {e}")
             times.append(ms)
             if raw is not None:
-                raw.write(img, None)  # never raises: a full queue drops the frame
+                raw.write(img, None)
             if rec is not None:
                 try:
                     rec.write(img, res.landmarks, state=o.state, kind=o.command.kind, led=o.command.led,
                               closed_s=o.closed_s, l1_share=o.l1_share, l1_threshold=o.l1_threshold,
                               fps=mon.rules.health.fps, ms=ms)
-                except Exception as e:  # noqa: BLE001  the optional recording must never stop the monitor
+                except Exception as e:  # noqa: BLE001
                     say(f"recording failed, stopped: {e}")
                     rec = None
             try:
                 drv.note_frame(o, ms)
-            except Exception as e:  # noqa: BLE001  e.g. disk full: logging must never stop the monitor
+            except Exception as e:  # noqa: BLE001
                 if t - last_print >= 1.0:
                     say(f"trip log/profile write failed: {type(e).__name__}: {e}")
             shared.publish(o, fps=mon.rules.health.fps, ms=float(np.median(times[-24:])), muted=drv.muted,
@@ -474,9 +466,7 @@ def main() -> None:
     except KeyboardInterrupt:
         pass
     finally:
-        # Silence first: stopping the camera can take seconds, and the buzzer must not keep its last rhythm meanwhile.
-        # A second Ctrl+C / SIGTERM must not cut this short (it left GPIO23 high: buzzer stuck on), and each step runs
-        # even if the one before fails.
+        # Buzzer off first. A second Ctrl+C must not interrupt this, or the buzzer could stay on.
         signal.signal(signal.SIGTERM, signal.SIG_IGN)
         signal.signal(signal.SIGINT, signal.SIG_IGN)
         signal.signal(signal.SIGHUP, signal.SIG_IGN)

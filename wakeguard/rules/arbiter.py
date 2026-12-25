@@ -1,11 +1,6 @@
-"""One output command per frame from all layers, by priority. Why one place: two layers must never drive the LED and
-buzzer at once, and the mute rule (L2/L3 cannot be muted) must hold no matter which layer is active.
+"""Picks one command per frame, so two alerts never fight over the LED and buzzer.
 
-Priority: L3 sleep > L2 microsleep > fault > distraction > L1 drowsiness > no face > yawn > degraded > calibrating
-> ok.
-`pattern` is a continuous buzzer rhythm held while the command holds; `chime` is a one-shot sound for this frame.
-Pattern names are realised in wakeguard/io (week 2); they must sound different from each other.
-"""
+Priority: L3 > L2 > fault > distraction > L1 > no face > yawn > degraded > calibrating > ok."""
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -18,13 +13,13 @@ EPS = 1e-6
 
 @dataclass
 class Command:
-    kind: str                 # ok | calibrating | no_face | degraded | fault | drowsy | yawn | distracted | microsleep
-                              # | sleep
+    """What the LED, buzzer and screen should do now."""
+    kind: str                 # ok, drowsy, microsleep, sleep, fault, ... (see Arbiter.step)
     led: str                  # green | blue | yellow | red | white
-    pattern: str = "silent"   # continuous: silent | distraction | microsleep | sleep
-    chime: str | None = None  # one-shot this frame: l1 | yawn | notice | fault
+    pattern: str = "silent"   # repeats: silent | distraction | microsleep | sleep
+    chime: str | None = None  # once: l1 | yawn | notice | fault
     message: str = ""
-    mutable: bool = True      # False: the mute button has no effect on this command
+    mutable: bool = True      # False: still sounds when muted
     events: list[str] = field(default_factory=list)
 
 
@@ -34,17 +29,17 @@ class Arbiter:
         self._yawn_until = float("-inf")
         self._yawn_n = 0
         self._last_no_face_beep = float("-inf")
-        self._fault_beeped = False  # Euro NCAP: the audible "not working" cue once per journey, visual stays
+        self._fault_beeped = False
 
     def acknowledge_l1(self) -> None:
-        """The driver's "acknowledge" clears the soft messages (L1 and yawn)."""
+        """The driver pressed "acknowledge": clears the L1 and yawn messages."""
         self._l1_until = float("-inf")
         self._yawn_until = float("-inf")
 
     def step(self, t: float, state: State, *, l2l3_level: int = 0, unresponsive: bool = False,
              distracted: bool = False, l1_onset: bool = False, no_face_onset: bool = False,
              no_face: bool = False, slow: bool = False, muted: bool = False, yawn_onset: int = 0) -> Command:
-        """yawn_onset: the yawn count that just raised a yawn alert, 0 when none did."""
+        """Goes down the priority list; the first match wins. yawn_onset: yawn count of a new alert, else 0."""
         if l1_onset:
             self._l1_until = t + C.L1_DISPLAY_S
         if yawn_onset:
@@ -57,7 +52,7 @@ class Arbiter:
             return Command("sleep", "red", "sleep", message=msg, mutable=False)
         if l2l3_level == 2:
             return Command("microsleep", "red", "microsleep", message="Nhắm mắt quá lâu! Mở mắt ra", mutable=False)
-        if state == State.FAULT:  # above L1/distraction: a stale yellow must not hide that the monitor is blind
+        if state == State.FAULT:
             chime = None
             if not self._fault_beeped:
                 chime, self._fault_beeped = "fault", True
@@ -67,7 +62,7 @@ class Arbiter:
         if l1_on:
             chime = "l1" if (l1_onset and not muted) else None
             return Command("drowsy", "yellow", chime=chime, message="Bạn đang buồn ngủ, hãy dừng xe nghỉ")
-        if yawn_on and not no_face:  # nobody in view: say so, rather than an advice to rest
+        if yawn_on and not no_face:
             chime = "yawn" if (yawn_onset and not muted) else None
             return Command("yawn", "yellow", chime=chime,
                            message=f"Bạn đã ngáp {self._yawn_n} lần trong 10 phút, nên nghỉ ngơi")

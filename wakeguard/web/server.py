@@ -1,30 +1,9 @@
-"""Product app server (Flask): one page, live status over Server-Sent Events, driver buttons as POST actions.
+"""Web server (Flask) for the driver's phone: pages, live status and buttons.
 
-    GET  /                    product app (app.html; no external files: the Pi is offline)
-    GET  /static/app.js|css   app code and page layout
-    GET  /ui.css              UI kit shared with the data collector
-    GET  /api/status          snapshot (+ last 60 s of score history and recent events)
-    GET  /api/stream          SSE, one snapshot per processed frame (at most ~4 per second per client)
-    GET  /api/profiles        driver profiles
-    GET  /api/trips           {"trips": [trip_id, start, duration_s, driver, counts {L1,L2,L3,yawn,distraction}, open]},
-                              newest first
-    GET  /api/trips/<id>      the same plus alerts [alert_id, wall, level, detail, review]
-    GET  /api/device          {"items": [id camera|outputs|ir_lamps|power, status ok|warn|fail|unknown, detail]}
-    GET  /api/preview.jpg     camera preview (320x240 JPEG, face box and eye points), 204 until one is ready;
-                              asking for it is what makes the camera loop produce it (web/preview.py)
-    GET  /api/preview.mjpg    the same as a stream (multipart MJPEG): each new preview as it is made, for
-                              PREVIEW_STREAM_S at most (the page reopens it), so a forgotten tab cannot keep it alive
-    POST /api/action          {"action": mute|unmute|acknowledge|recalibrate|feedback|select_profile|end_trip|set_rules,
-                              ...}; set_rules {distraction_alert: bool,
-                              distraction_s: 2|3|4|5, yawn_count: 2|3|4|5} for the current driver
-    POST /api/trip/end        end the running trip
-    POST /api/trips/<id>/alerts/<n>/review   {"value": correct|wrong}
-    GET/POST /api/settings    {"mute_default": bool}: start muted (L1 beeps only) after the next boot; POST also
-                              applies it now
-POSTs only queue: the camera loop applies them and is the only writer of the trip logs.
-Reachable only on the Pi's own password-protected access point (hardware.md); there is no login.
-The camera image is served only as that preview: in memory, never stored, made only while asked for.
-"""
+GET   /  /api/status  /api/stream  /api/profiles  /api/trips  /api/trips/<id>  /api/device  /api/settings
+      /api/preview.jpg  /api/preview.mjpg
+POST  /api/action  /api/trip/end  /api/trips/<id>/alerts/<n>/review  /api/settings
+A POST only queues the action; the camera loop carries it out. No login: the Pi's own Wi-Fi is the protection."""
 from __future__ import annotations
 
 import json
@@ -40,33 +19,36 @@ from wakeguard.rules.drowsiness import DEFAULT_ARMS
 from wakeguard.web.state import Profiles, Shared
 
 PAGE = Path(__file__).with_name("app.html")
-PREVIEW_STREAM_S = 120.0  # one preview stream lasts this long; the page opens a new one while the box is visible
-UI_CSS = Path(__file__).with_name("static") / "ui.css"  # UI kit shared with the data collector (lab/collect)
+PREVIEW_STREAM_S = 120.0  # seconds; the page then reconnects
+UI_CSS = Path(__file__).with_name("static") / "ui.css"
 
 
 def settings_path(profiles: Profiles) -> Path:
-    return profiles.folder / "app.settings"  # not *.json: Profiles.list() must not take it for a driver
+    """File of the app settings (not *.json, or it would look like a driver)."""
+    return profiles.folder / "app.settings"
 
 
 def mute_default(profiles: Profiles) -> bool:
+    """Start muted? False if the file is missing or damaged."""
     try:
         return json.loads(settings_path(profiles).read_text(encoding="utf-8"))["mute_default"] is True
-    except (OSError, ValueError, KeyError, TypeError):  # missing or damaged: sound on
+    except (OSError, ValueError, KeyError, TypeError):
         return False
 
 
 def with_arm_delta(snap: dict) -> dict:
-    """The L1 threshold depends on the arm in use (learning layer); the score chart must draw that one."""
+    """Adds the active arm's score limit, for the chart."""
     arm = (snap.get("learning") or {}).get("arm")
     return {**snap, "delta": DEFAULT_ARMS[arm].delta} if arm in DEFAULT_ARMS else snap
 
 
 def create_app(shared: Shared, profiles: Profiles, log_dir: Path | None = None) -> Flask:
+    """Builds the Flask app with all routes."""
     app = Flask(__name__)
     log_dir = Path(log_dir or C.LOG_DIR)
 
     def live(trip: dict) -> dict:
-        """The running trip's file only grows on changes; take its duration from the camera loop."""
+        """Takes the running trip's duration from the camera loop."""
         snap = shared.snapshot()
         if trip["open"] and snap.get("trip_id") == trip["trip_id"]:
             trip["duration_s"] = snap["trip_elapsed_s"]
@@ -174,7 +156,7 @@ def create_app(shared: Shared, profiles: Profiles, log_dir: Path | None = None) 
                 if snap.get("seq", 0) == seq:
                     yield ": keep-alive\n\n"
                     continue
-                if time.monotonic() - last < 0.25:  # limit to ~4 updates/s per client
+                if time.monotonic() - last < 0.25:  # at most 4 per second
                     time.sleep(0.25 - (time.monotonic() - last))
                     snap = shared.snapshot()
                 seq, last = snap.get("seq", 0), time.monotonic()
@@ -186,9 +168,10 @@ def create_app(shared: Shared, profiles: Profiles, log_dir: Path | None = None) 
 
 
 def serve(shared: Shared, profiles: Profiles, host: str = "0.0.0.0", port: int = 5051) -> threading.Thread:
+    """Runs the server on its own thread."""
     app = create_app(shared, profiles)
     if mute_default(profiles):
-        shared.post("mute")  # applied by the camera loop on its first frame
+        shared.post("mute")
     th = threading.Thread(target=lambda: app.run(host=host, port=port, threaded=True, use_reloader=False),
                           daemon=True, name="web")
     th.start()

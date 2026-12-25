@@ -1,8 +1,4 @@
-"""Camera sources shared by the data collector, the bench tool and (later) main.py.
-
-Every consumer must get frames through this module so training data and runtime
-see identical pixels (spec: docs/design/data-collection.md, section 3).
-"""
+"""Camera sources. Data collection and the product both take frames from here."""
 from __future__ import annotations
 
 import subprocess
@@ -23,12 +19,13 @@ _clahe = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(8, 8))
 
 @dataclass
 class Frame:
-    rgb: np.ndarray      # HxWx3 uint8, RGB order, before color_mode is applied
-    t_grab_ns: int       # time.monotonic_ns() right after the frame was returned
+    """One image and the time it was taken."""
+    rgb: np.ndarray
+    t_grab_ns: int       # monotonic time
 
 
 def apply_color_mode(rgb: np.ndarray, color_mode: str) -> np.ndarray:
-    """Return the 3-channel RGB image fed to MediaPipe (it rejects 1-channel input)."""
+    """The image given to the face model: gray in 3 channels, or RGB."""
     if color_mode == "rgb":
         return rgb
     gray = cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY)
@@ -40,18 +37,19 @@ def apply_color_mode(rgb: np.ndarray, color_mode: str) -> np.ndarray:
 
 
 def brightness(rgb: np.ndarray) -> float:
+    """Mean brightness, 0-255."""
     return float(cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY).mean())
 
 
 class Picamera2Source:
-    """CSI camera on the Pi. No horizontal flip: mirroring is for preview only."""
+    """Pi camera through picamera2."""
 
     def __init__(self, width: int = FRAME_WIDTH, height: int = FRAME_HEIGHT,
                  sensor_size: tuple[int, int] | None = None, tuning: str | None = None,
                  noise_reduction: str | None = None, fps: float | None = None,
                  rotation: int = PI_CAMERA_ROTATION):
         from libcamera import Transform
-        from picamera2 import Picamera2  # only importable on the Pi
+        from picamera2 import Picamera2
 
         tuning_data = Picamera2.load_tuning_file(tuning) if tuning else None
         self._cam = Picamera2(tuning=tuning_data)
@@ -61,7 +59,7 @@ class Picamera2Source:
         if noise_reduction:
             from libcamera import controls as lc
             controls["NoiseReductionMode"] = getattr(lc.draft.NoiseReductionModeEnum, noise_reduction)
-        extra = {"raw": {"size": sensor_size}} if sensor_size else {}  # raw=None would drop the raw stream
+        extra = {"raw": {"size": sensor_size}} if sensor_size else {}
         config = self._cam.create_video_configuration(
             main={"size": (width, height), "format": "RGB888"}, controls=controls,
             transform=Transform(hflip=rotation == 180, vflip=rotation == 180), **extra)
@@ -78,7 +76,7 @@ class Picamera2Source:
         self._cam.start()
 
     def read(self) -> Frame | None:
-        bgr = self._cam.capture_array("main")  # picamera2 "RGB888" is B,G,R in memory
+        bgr = self._cam.capture_array("main")  # this format is really BGR in memory
         t = time.monotonic_ns()
         return Frame(rgb=cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB), t_grab_ns=t)
 
@@ -95,16 +93,11 @@ class Picamera2Source:
 
 TUNING_DIR = "/usr/share/libcamera/ipa/rpi/vc4"
 RESTART_BACKOFF_S = 5.0
-HUNG_S = 10.0  # rpicam-vid runs but sends nothing for this long: restart it
+HUNG_S = 10.0  # no frames for this long: restart
 
 
 class RpicamSource:
-    """CSI camera via an `rpicam-vid` subprocess streaming raw I420 frames on stdout.
-
-    Works with any Python version: MediaPipe 0.10.x needs Python <= 3.12, while the apt
-    picamera2 bindings are built for the system Python 3.13. A reader thread keeps only the
-    newest frame so a slow consumer never processes stale, queued frames.
-    """
+    """Pi camera through the rpicam-vid program. Keeps only the newest frame."""
 
     def __init__(self, width: int = FRAME_WIDTH, height: int = FRAME_HEIGHT,
                  sensor_size: tuple[int, int] | None = None, tuning: str | None = None,
@@ -119,7 +112,7 @@ class RpicamSource:
         if fps:
             self._cmd += ["--framerate", str(fps)]
         if rotation:
-            self._cmd += ["--rotation", str(rotation)]  # done in the sensor readout: no CPU cost
+            self._cmd += ["--rotation", str(rotation)]
         if sensor_size:
             self._cmd += ["--mode", f"{sensor_size[0]}:{sensor_size[1]}:10:P"]
         if tuning:
@@ -132,8 +125,8 @@ class RpicamSource:
             "tuning": tuning or "default", "noise_reduction": noise_reduction or "default",
         }
         self._proc: subprocess.Popen | None = None
-        self._alive = 0.0                       # monotonic time of the last frame, or of the last start
-        self._restart_at: float | None = None   # set while waiting to start an ended process again
+        self._alive = 0.0                       # time of the last frame or start
+        self._restart_at: float | None = None   # when to try again
         self._latest: Frame | None = None
         self._seq = 0
         self._read_seq = 0
@@ -147,8 +140,8 @@ class RpicamSource:
         threading.Thread(target=self._reader, args=(self._proc,), daemon=True).start()
 
     def _reader(self, proc: subprocess.Popen) -> None:
-        """One thread per process; a thread whose process was replaced must not touch the new stream's state."""
-        out: Any = proc.stdout  # a raw stream (bufsize=0)
+        """Thread that reads one process; ignored once that process is replaced."""
+        out: Any = proc.stdout
         buf = bytearray(self._frame_bytes)
         view = memoryview(buf)
         while True:
@@ -174,8 +167,7 @@ class RpicamSource:
                 self._cond.notify_all()
 
     def read(self, timeout: float = 0.5) -> Frame | None:
-        """Block until a frame newer than the last one returned arrives; None on timeout (never a repeat).
-        Never waits longer than that, also while rpicam-vid is down: the caller announces the fault meanwhile."""
+        """The next new frame, or None after `timeout`. Also restarts a dead or hung camera."""
         with self._cond:
             self._cond.wait_for(lambda: self._seq != self._read_seq, timeout=timeout)
             if self._seq > 0 and self._seq != self._read_seq:
@@ -184,21 +176,22 @@ class RpicamSource:
                 return self._latest
             ended = self._seq == -1
         now = time.monotonic()
-        if ended and self._restart_at is None:  # rpicam-vid exited (camera unplugged / probe failed): back off
+        if ended and self._restart_at is None:  # process ended
             self._restart_at = now + RESTART_BACKOFF_S
         if now >= self._restart_at if self._restart_at is not None else now - self._alive > HUNG_S:
             self._restart()
         elif ended:
-            time.sleep(min(timeout, 0.1))  # the wait above returns at once: do not spin
+            time.sleep(min(timeout, 0.1))  # avoid a busy loop
         return None
 
     def _restart(self) -> None:
+        """Kills the old process and starts a new one."""
         with self._cond:
-            old, self._proc = self._proc, None  # from here on the old reader thread is ignored
+            old, self._proc = self._proc, None
             self._seq = self._read_seq = 0
             self._latest = None
         if old is not None:
-            old.kill()  # no terminate-and-wait: a hung process would block the camera loop
+            old.kill()
             try:
                 old.wait(timeout=0.5)
             except subprocess.TimeoutExpired:
@@ -226,7 +219,7 @@ class RpicamSource:
 
 
 class Cv2Source:
-    """USB/laptop webcam, for development off the Pi only."""
+    """USB or laptop webcam, for development."""
 
     def __init__(self, index: int = CAMERA_INDEX, width: int = FRAME_WIDTH, height: int = FRAME_HEIGHT):
         self._index, self._width, self._height = index, width, height
@@ -259,9 +252,7 @@ class Cv2Source:
 
 
 class VideoFileSource:
-    """A recorded video played at its own speed, as if it were a camera (dev, regression, demo fallback).
-    read() waits until the wall clock reaches the frame's timestamp, so the app's 12 fps pacing sees real time.
-    Returns None at the end of the file (the app then sees a camera stall)."""
+    """Plays a video file at real speed as if it were a camera."""
 
     def __init__(self, path: str, realtime: bool = True):
         self.path, self.realtime = str(path), realtime
@@ -301,7 +292,8 @@ class VideoFileSource:
 
 
 def open_source(backend: str, **kwargs):
-    if backend in ("rpicam", "picamera2"):  # callers may pass every source's options; keep only this one's
+    """Creates the camera source named by `backend`."""
+    if backend in ("rpicam", "picamera2"):  # keep only the options this source knows
         import inspect
         cls = RpicamSource if backend == "rpicam" else Picamera2Source
         accepted = set(inspect.signature(cls.__init__).parameters) - {"self"}

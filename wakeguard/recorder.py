@@ -1,13 +1,5 @@
-"""Optional test/demo recording (`wakeguard.app --record FILE`): the camera frame the models see, with the face box,
-eye points and a status bar (wall clock, state, alert level, eye-closure seconds, L1 share) burnt in.
-
-Why: a tester alone in the car cannot film the screen and act at the same time; this file is the system's own view,
-to put next to an external phone video (LED, real buzzer sound). Privacy: it writes images to disk, so it runs only
-when asked for on the command line; the product default writes no image anywhere (web/preview.py).
-Motion-JPEG in AVI because it is cheap to encode on the Pi (no inter-frame search). Drawing and encoding run on
-their own thread (about 23 ms a frame on the Pi, worst case); the camera loop only hands the frame over, and when
-the writer falls behind, video frames are dropped, never monitoring time (`dropped` counts them).
-"""
+"""Optional test video (--record, --record-raw), off by default because it stores images.
+Runs on its own thread; when it falls behind it drops video frames, never monitoring."""
 from __future__ import annotations
 
 import queue
@@ -26,19 +18,18 @@ LABEL = {"ok": "OK", "calibrating": "CALIBRATING", "drowsy": "L1 DROWSY", "micro
          "sleep": "L3 SLEEP", "no_face": "NO FACE", "distracted": "DISTRACTED", "fault": "FAULT",
          "degraded": "DEGRADED"}
 BAR = {"green": (0, 150, 0), "yellow": (0, 190, 240), "red": (0, 0, 220), "blue": (200, 110, 30),
-       "white": (230, 230, 230), "off": (60, 60, 60)}  # BGR, one per LED colour
+       "white": (230, 230, 230), "off": (60, 60, 60)}  # BGR
 
 
 class Recorder:
-    """overlay=True: the demo view (480x360, status bar). overlay=False: the raw frame as the models see it, full size,
-    for replaying the whole engine later on the dev machine (lab/eval/replay_video.py)."""
+    """overlay=True: small video with a status bar. False: the plain frames, for replaying later."""
 
     def __init__(self, path: str | Path, fps: float = 12.0, backlog: int = 4, overlay: bool = True,
                  quality: int = QUALITY):
         self.path = Path(path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self.fps, self.overlay, self.quality = fps, overlay, quality
-        self._w: cv2.VideoWriter | None = None  # opened on the first frame, when the size is known
+        self._w: cv2.VideoWriter | None = None  # opened on the first frame
         self.frames = 0
         self.dropped = 0
         self._q: queue.Queue = queue.Queue(maxsize=backlog)
@@ -46,7 +37,7 @@ class Recorder:
         self._thread.start()
 
     def write(self, rgb: np.ndarray, landmarks: np.ndarray | None, **status) -> None:
-        """Called by the camera loop: hands the frame over without waiting."""
+        """Hands over one frame without waiting."""
         try:
             self._q.put_nowait((rgb, landmarks, status, time.strftime("%H:%M:%S")))
         except queue.Full:
@@ -60,18 +51,18 @@ class Recorder:
         return self._w
 
     def _run(self) -> None:
+        """Writer thread."""
         while True:
             item = self._q.get()
             if item is None:
                 return
             rgb, landmarks, status, clock = item
             try:
-                # raw: one gray channel (the models see gray3, so nothing is lost) and a third of the encoding work
                 img = draw(rgb, landmarks, clock=clock, **status) if self.overlay else cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY)
                 w = self._w or self._open((img.shape[1], img.shape[0]), color=img.ndim == 3)
                 w.write(img)
                 self.frames += 1
-            except Exception:  # noqa: BLE001  a bad frame is skipped; the recording goes on
+            except Exception:  # noqa: BLE001
                 self.dropped += 1
 
     def close(self) -> None:
@@ -83,6 +74,7 @@ class Recorder:
 
 def draw(rgb: np.ndarray, landmarks: np.ndarray | None, *, clock: str, state: str, kind: str, led: str,
          closed_s: float, l1_share: float, l1_threshold: float, fps: float, ms: float) -> np.ndarray:
+    """Draws the face box, eye points and status bar."""
     img = cv2.resize(cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR), SIZE, interpolation=cv2.INTER_AREA)
     w, h = SIZE
     if landmarks is not None:

@@ -1,14 +1,5 @@
-"""Outputs: LED colour and buzzer rhythm from the arbiter's Command.
-
-Annunciator turns Commands into LED + buzzer states. It is driven by time values passed in (update/tick), so tests
-replay exact timings without hardware; live, `start()` runs a 10 ms ticker thread.
-Drivers do the pin work: GpioDriver (Pi, RGB LED active-low, buzzer active-high through a MOSFET by default),
-MockDriver (records every change).
-Rules kept here, whatever the layer above asks:
-  - a command with mutable=False sounds even when muted (L2/L3, distraction, CLAUDE.md: critical cannot be muted);
-  - when no command arrives for LOOP_STALL_S (the camera loop hangs), the ticker shows the fault by itself;
-  - a continuous pattern beats a chime; a chime waits only while nothing continuous is sounding, else it is dropped.
-"""
+"""Turns a Command into LED colour and buzzer sound.
+GpioDriver drives the Pi's pins; MockDriver only records, for tests and laptops."""
 from __future__ import annotations
 
 import threading
@@ -22,7 +13,7 @@ LED_RGB = {"off": (False, False, False), "green": (False, True, False), "blue": 
 
 
 class MockDriver:
-    """Records (t, what, value) on every change; used by tests and on machines without GPIO."""
+    """Records every change instead of driving pins."""
 
     def __init__(self):
         self.log: list[tuple[float, str, object]] = []
@@ -44,11 +35,10 @@ class MockDriver:
 
 
 class GpioDriver:
-    """Raspberry Pi: RGB LED + buzzer on BCM pins (wakeguard/config.py). LEDs are active-low (LOW = on). The buzzer
-    is active-high when C.BUZZER_ACTIVE_HIGH (MOSFET module; undriven = silent), else active-low."""
+    """RGB LED (LOW = on) and buzzer (HIGH = on) on the Pi."""
 
     def __init__(self, buzzer_active_high: bool | None = None):
-        import RPi.GPIO as GPIO  # only on the Pi
+        import RPi.GPIO as GPIO
         self.G = GPIO
         GPIO.setmode(GPIO.BCM)
         GPIO.setwarnings(False)
@@ -85,6 +75,7 @@ class GpioDriver:
 
 
 def default_driver():
+    """GPIO on the Pi, the mock elsewhere."""
     try:
         return GpioDriver()
     except (ImportError, RuntimeError):
@@ -92,6 +83,7 @@ def default_driver():
 
 
 class Annunciator:
+    """Keeps the current LED colour and buzzer rhythm going on its own thread."""
     def __init__(self, driver=None):
         self.driver = driver if driver is not None else default_driver()
         self._lock = threading.Lock()
@@ -102,24 +94,25 @@ class Annunciator:
         self._chime_start = 0.0
         self._thread: threading.Thread | None = None
         self._stop = threading.Event()
-        self._last_update: float | None = None  # when the camera loop last gave a command
+        self._last_update: float | None = None
         self._abandoned = False
 
     def update(self, t: float, cmd, muted: bool = False) -> None:
-        """Apply one Command (wakeguard.rules.arbiter.Command) at time t."""
+        """Applies one command. Mute has no effect when cmd.mutable is False."""
         name = cmd.pattern
         if muted and cmd.mutable:
             name = "silent"
         with self._lock:
             self._last_update, self._abandoned = t, False
             self.driver.set_led(t, cmd.led)
-            if name != self._cont_name:  # a new rhythm starts from its first beat
+            if name != self._cont_name:
                 self._cont_name, self._cont, self._cont_start = name, CONTINUOUS[name], t
             if cmd.chime is not None and not (muted and cmd.mutable and cmd.chime == "l1"):
                 self._chime, self._chime_start = CHIMES[cmd.chime], t
             self._tick_locked(t)
 
     def chime(self, t: float, name: str) -> None:
+        """Plays a one-time sound."""
         with self._lock:
             self._chime, self._chime_start = CHIMES[name], t
             self._tick_locked(t)
@@ -129,8 +122,7 @@ class Annunciator:
             return self._tick_locked(t)
 
     def watch(self, t: float) -> None:
-        """Called by the ticker thread: when the camera loop hangs, its last command (a green LED) must not stay.
-        A sounding L3 keeps going as long as in a camera stall."""
+        """If the main loop hangs, shows the fault by itself (a sounding L3 goes on for L3_STALL_HOLD_S)."""
         with self._lock:
             if self._last_update is None or self._abandoned:
                 return
@@ -142,8 +134,9 @@ class Annunciator:
             self.driver.set_led(t, "white")
 
     def _tick_locked(self, t: float) -> bool:
+        """Sets the buzzer for this moment; a repeating alarm beats a one-time sound."""
         if self._cont is not None:
-            self._chime = None  # continuous alarm wins; the chime is dropped
+            self._chime = None
             on = bool(self._cont.is_on(t - self._cont_start))
         elif self._chime is not None:
             s = self._chime.is_on(t - self._chime_start)
@@ -161,20 +154,20 @@ class Annunciator:
     def sounding(self) -> str:
         return self._cont_name
 
-    # --- live ---------------------------------------------------------------------------------------------------
+    # --- live ---
     def self_test(self, clock=time.monotonic) -> bool:
-        """LED through every colour and one short beep. GPIO cannot read back, so this checks that the driver
-        accepts the commands; a person watching confirms the lamp and the sound."""
+        """Shows each LED colour and beeps once. False if the driver raises an error."""
         try:
             for color in ("red", "green", "blue", "off"):
                 self.driver.set_led(clock(), color)
                 time.sleep(0.15)
             self.chime(clock(), "self_test")
             return True
-        except Exception:  # noqa: BLE001  any driver error fails the self-test
+        except Exception:  # noqa: BLE001
             return False
 
     def start(self, clock=time.monotonic, period_s: float = 0.01) -> None:
+        """Runs watch() and tick() every 10 ms."""
         def run():
             while not self._stop.is_set():
                 now = clock()
@@ -185,6 +178,7 @@ class Annunciator:
         self._thread.start()
 
     def close(self) -> None:
+        """Silence and LED off."""
         self._stop.set()
         if self._thread is not None:
             self._thread.join(timeout=1)
@@ -193,4 +187,4 @@ class Annunciator:
                 self.driver.set_buzzer(0.0, False)
                 self.driver.set_led(0.0, "off")
         finally:
-            self.driver.close()  # also puts every pin back to its silent level
+            self.driver.close()

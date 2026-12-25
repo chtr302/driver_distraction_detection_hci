@@ -1,16 +1,6 @@
-"""Per-frame drowsiness decision from the GRU v3 ensemble (runtime, Pi path: numpy + onnxruntime only).
+"""Drowsiness score from three GRU models (ONNX Runtime).
 
-    alarm = GruAlarm("models/eye_gru_v3")
-    drowsy = alarm.step(x, face_found)            # x: 15 features (wakeguard/vision/features.FEATURE_NAMES)
-    score, level = alert_manager.update(is_distracted=drowsy, head_pose_ok=True)
-
-Rule (chosen by lab/eval/tune_operating_point.py, docs/design/pipeline-gru.md "Final model"):
-  per model m: z_m = episode logit - offset_m - threshold_m
-    offset_m = median episode logit over the driver's first CALIB_S seconds with a face (trip-start calibration)
-  z = mean of z_m over the models; s = EMA of z over face frames (alpha); drowsy = face and s > delta.
-The water tank (+5 / -2, warning 50, critical 100) is the old MLP baseline's, lab/baselines/mlp/water_tank.
-During calibration the decision is always "not drowsy" (the offset is not known yet).
-"""
+Each model's output minus this driver's calibration offset and the threshold, then averaged and smoothed (EMA)."""
 from __future__ import annotations
 
 import json
@@ -34,8 +24,7 @@ class GruAlarm:
         self.reset()
 
     def reset(self, keep_calibration: bool = False) -> None:
-        """New trip: zero GRU state and smoothing. New driver (default): also recalibrate.
-        The offset must come from awake driving: a calibration taken while drowsy hides the drowsiness."""
+        """Clears the GRU memory and, by default, the driver's offset."""
         self.h = [np.zeros((1, self.hid), np.float32) for _ in self.sess]
         self.s: float | None = None
         self.last_z: float | None = None
@@ -48,9 +37,10 @@ class GruAlarm:
         return self.offset is None
 
     def step(self, x: np.ndarray, face_found: bool) -> bool:
+        """Feeds one frame (15 features); True when the smoothed score passes the limit."""
         x = np.asarray(x, np.float32).reshape(1, -1)
         z = np.empty(len(self.sess), np.float32)
-        for i, sess in enumerate(self.sess):  # the GRU state runs on every frame, face or not (as in training)
+        for i, sess in enumerate(self.sess):  # runs without a face too, as in training
             ze, _, h = sess.run(None, {"x": x, "h": self.h[i]})
             self.h[i], z[i] = np.asarray(h), np.asarray(ze)[0]
         if not face_found:
@@ -62,7 +52,7 @@ class GruAlarm:
                 self.calib = []
             return False
         zz = float(np.mean(z - self.offset - self.thr))
-        self.last_z = zz  # before smoothing; for display only
+        self.last_z = zz  # before smoothing
         a = float(self.rule["ema_alpha"])
         self.s = zz if self.s is None else self.s + a * (zz - self.s)
         return self.s > float(self.rule["delta"])

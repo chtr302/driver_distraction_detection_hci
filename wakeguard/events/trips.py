@@ -1,10 +1,5 @@
-"""Read side of the trip logs (wakeguard/events/log.py) and the one later write, a driver's review of an alert.
-
-Why no database: one JSONL per trip is already the evidence the report needs; the Pi holds few, small files.
-Single writer: append_review is called by the camera loop only. Web threads read and queue.
-Alerts of a trip = onsets that reached the driver (L1 of the active arm, L2, L3), numbered in time order; the log is
-append-only, so an alert_id never changes. Files without a trip_id (written before trips existed) are not trips.
-"""
+"""Reads trip logs for the web page and adds the driver's answers.
+Alerts are numbered in time order (alert_id)."""
 from __future__ import annotations
 
 import json
@@ -20,8 +15,7 @@ LEVELS = ("L1", "L2", "L3", "yawn", "distraction")
 
 
 def alert_level(onset: str, active_arm: str | None) -> str | None:
-    """Alert level of a rule onset, None when it did not reach the driver (other arms, single yawns, silent
-    distraction, ...). Older trips hold only "distraction", so their alert_ids do not change."""
+    """Alert level of an event; None if the driver was not alerted."""
     if onset in ("L2", "L3"):
         return onset
     if onset == "yawn_alert":
@@ -32,11 +26,12 @@ def alert_level(onset: str, active_arm: str | None) -> str | None:
 
 
 def _records(path: Path) -> list[dict]:
+    """All readable records; a damaged line is skipped."""
     out = []
     for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
         try:
             rec = json.loads(line)
-        except ValueError:  # a line cut by a power loss, or one being written right now
+        except ValueError:
             continue
         if isinstance(rec, dict):
             out.append(rec)
@@ -48,12 +43,13 @@ def _seconds(v: float) -> str:
 
 
 def _parse(path: Path) -> dict | None:
+    """One log file -> trip with its alerts, answers and counts."""
     recs = _records(path)
     if not recs or recs[0].get("type") != "trip_start" or "trip_id" not in recs[0]:
         return None
     start = recs[0]
     alerts: list[dict] = []
-    open_closures: list[dict] = []  # L2/L3 alerts still waiting for the length of their eye closure
+    open_closures: list[dict] = []  # waiting for their closure length
     reviews: dict = {}
     end = None
     for r in recs[1:]:
@@ -80,14 +76,14 @@ def _parse(path: Path) -> dict | None:
                 a["detail"] = f"nhắm mắt {_seconds(r['closed_s'])}"
             open_closures = []
         elif kind == "review":
-            reviews[r.get("alert_id")] = r.get("value")  # the latest answer wins
+            reviews[r.get("alert_id")] = r.get("value")
         elif kind == "trip_end":
             end = r
     for a in alerts:
         a["review"] = reviews.get(a["alert_id"])
     if end is not None:
         duration = end.get("duration_s", 0.0)
-    else:  # still running, or cut off: only up to the last record (records are written on changes)
+    else:  # still running or cut off
         ts = [r["t"] for r in recs[1:] if "t" in r]
         duration = round(ts[-1] - ts[0], 1) if ts else 0.0
     counts = {level: sum(a["level"] == level for a in alerts) for level in LEVELS}
@@ -96,7 +92,8 @@ def _parse(path: Path) -> dict | None:
 
 
 def trip_path(log_dir: Path, trip_id: str) -> Path | None:
-    if not ID_RE.fullmatch(trip_id):  # the id comes from a URL: never let it leave log_dir
+    """File of a trip, None for an unknown or unsafe id."""
+    if not ID_RE.fullmatch(trip_id):
         return None
     p = Path(log_dir) / f"{trip_id}.jsonl"
     return p if p.is_file() else None
@@ -108,7 +105,7 @@ def get_trip(log_dir: Path, trip_id: str) -> dict | None:
 
 
 def list_trips(log_dir: Path) -> list[dict]:
-    """Newest first, without the alert lists."""
+    """All trips, newest first, without their alerts."""
     found = [t for t in (_parse(p) for p in Path(log_dir).glob("trip_*.jsonl")) if t is not None]
     for t in found:
         del t["alerts"]
@@ -116,7 +113,7 @@ def list_trips(log_dir: Path) -> list[dict]:
 
 
 def append_review(log_dir: Path, trip_id: str, alert_id: int, value: str) -> None:
-    """Camera loop only. Open-append-close, so it works for the running trip and for finished ones."""
+    """Adds the answer "correct" or "wrong" to an alert."""
     path = trip_path(log_dir, trip_id)
     trip = None if path is None else _parse(path)
     if path is None or trip is None or not 0 <= alert_id < len(trip["alerts"]) or value not in REVIEWS:
@@ -124,5 +121,5 @@ def append_review(log_dir: Path, trip_id: str, alert_id: int, value: str) -> Non
     rec = {"type": "review", "alert_id": alert_id, "value": value, "wall": time.strftime("%Y-%m-%dT%H:%M:%S")}
     with open(path, "a+b") as f:
         f.seek(-1, 2)
-        sep = b"" if f.read(1) == b"\n" else b"\n"  # do not glue the review onto a line cut by a power loss
+        sep = b"" if f.read(1) == b"\n" else b"\n"  # the last line may be cut off
         f.write(sep + (json.dumps(rec) + "\n").encode())

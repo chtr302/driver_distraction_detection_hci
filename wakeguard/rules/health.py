@@ -1,9 +1,4 @@
-"""Can the system see the driver? A monitor that is blind must say so, never stay silent (Euro NCAP: within 10 s).
-
-- no_face: no face for more than 10 s (camera covered, driver turned away, sunglasses, IR lamps off).
-- slow: processed fps over the last 5 s below 8 (the 12 fps rules lose their timing).
-Camera stalls (no frame at all) are detected by the app loop, which owns the camera (state_machine.FAULT).
-"""
+"""Can the system see the driver? No face for 10 s, or under 8 fps, must be reported."""
 from __future__ import annotations
 
 from collections import deque
@@ -24,7 +19,7 @@ class Health:
         self.slow = False
 
     def step(self, t: float, face: bool) -> list[str]:
-        """Returns onsets/offsets of this frame: "no_face", "face_back", "slow", "fps_ok"."""
+        """Returns what changed: "no_face", "face_back", "slow", "fps_ok"."""
         ev = []
         if self._start is None:
             self._start = t
@@ -47,7 +42,7 @@ class Health:
             if not self.slow and self.fps < C.MIN_FPS:
                 self.slow = True
                 ev.append("slow")
-            elif self.slow and self.fps >= C.MIN_FPS + 1.0:  # 1 fps hysteresis
+            elif self.slow and self.fps >= C.MIN_FPS + 1.0:  # margin, so it does not flicker
                 self.slow = False
                 ev.append("fps_ok")
         return ev

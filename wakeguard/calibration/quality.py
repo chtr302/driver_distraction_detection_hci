@@ -1,11 +1,4 @@
-"""Camera quality gates over a short window, shared by the data collector's pre-check (lab/collect) and the
-product's calibration (wakeguard). Why shared: if the two used different bars, the model would be trained on data
-that passed one test and run on video that passed another.
-
-Window checks (docs/design/data-collection.md section 9): face found >= 95% of frames, mean brightness 40-220,
-processed fps >= 10. Each check is {"name", "value", "ok", "need"} with the Vietnamese labels the pages show.
-Callers may append their own checks (the collector adds the Pi power supply).
-"""
+"""Camera check over 10 s: face visible, brightness, fps. Shared with the data collector."""
 from __future__ import annotations
 
 import numpy as np
@@ -14,6 +7,7 @@ from wakeguard import config as C
 
 
 class QualityWindow:
+    """Collects frames for one check."""
     def __init__(self, duration_s: float = C.QUALITY_WINDOW_S, min_face: float = C.QUALITY_MIN_FACE,
                  brightness: tuple[float, float] = C.QUALITY_BRIGHTNESS, min_fps: float = C.QUALITY_MIN_FPS):
         self.duration_s, self.min_face, self.brightness, self.min_fps = duration_s, min_face, brightness, min_fps
@@ -31,7 +25,7 @@ class QualityWindow:
         return max(0.0, self.duration_s - self.elapsed)
 
     def add(self, t_s: float, found: bool, bright: float) -> list[dict] | None:
-        """One frame. Returns the checks once the window is complete, else None."""
+        """Adds one frame; returns the results when the window is full, else None."""
         if self.start is None:
             self.start = t_s
         self.frames += 1
@@ -43,6 +37,7 @@ class QualityWindow:
         return self.checks()
 
     def checks(self) -> list[dict]:
+        """The three results, with the labels shown on the page."""
         face = self.faces / max(self.frames, 1)
         b = float(np.mean(self.bright)) if self.bright else 0.0
         fps = self.frames / self.elapsed if self.elapsed > 0 else 0.0
