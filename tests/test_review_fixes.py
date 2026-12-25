@@ -330,6 +330,31 @@ def test_closed_terminal_ends_the_app_cleanly_but_nohup_is_respected(sig, ignore
     assert list(tmp_path.glob("*.json"))
 
 
+
+def test_stop_signal_while_l3_sounds_silences_the_buzzer(tmp_path):
+    code = ("import os,signal,sys,threading,time,types\n"
+            "import wakeguard.app as app, wakeguard.vision.capture as cap, numpy as np\n"
+            "from pathlib import Path\n"
+            "sys.path.insert(0, 'tests'); from test_review_fixes import face\n"
+            f"P = app.Profiles; app.Profiles = lambda: P(Path({str(tmp_path)!r}))\n"
+            "class Cam:\n"
+            "    def start(self): threading.Timer(5.0, stop).start()\n"
+            "    def read(self): time.sleep(.03); return cap.Frame(rgb=np.zeros((48,64,3),np.uint8), t_grab_ns=0)\n"
+            "    def stop(self): print('at camera stop', out.driver.buzzer)\n"
+            "class Face:\n"
+            "    def __init__(self, **k): pass\n"
+            "    def detect(self, img): return types.SimpleNamespace(landmarks=None, found=False, blendshapes=None)\n"
+            "    def close(self): pass\n"
+            "out = app.Annunciator(app.MockDriver())\n"
+            "def stop(): print('before', out.driver.buzzer); os.kill(os.getpid(), signal.SIGTERM)\n"
+            "app.open_source = lambda *a, **k: Cam(); app.FaceOnnx = Face; app.Annunciator = lambda: out\n"
+            "app.face_inputs = lambda r: face(closed=True)\n"
+            "sys.argv = ['app', '--no-web', '--seconds', '20']; app.main(); print('led', out.driver.led)\n")
+    r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=60,
+                       cwd=os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    assert r.returncode == 0, r.stderr[-800:]
+    assert "before True" in r.stdout and "at camera stop False" in r.stdout and "led off" in r.stdout
+
 # --- yawns --------------------------------------------------------------------------------------------------------
 def test_no_face_is_shown_and_heard_over_a_yawn_message():
     from wakeguard.rules.arbiter import Arbiter

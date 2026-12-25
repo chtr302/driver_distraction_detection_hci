@@ -12,9 +12,11 @@ from wakeguard.console import say
 from wakeguard.driver import Driver
 from wakeguard.io.hal import Annunciator, MockDriver
 from wakeguard.monitor import FrameOut, Monitor
+from wakeguard.recorder import Recorder
 from wakeguard.web.state import Profiles, Shared
-from wakeguard.vision.capture import apply_color_mode, open_source
+from wakeguard.vision.capture import Frame, apply_color_mode, open_source
 from wakeguard.vision.face_onnx import FaceOnnx
+from wakeguard.vision.face_types import FaceResult
 from wakeguard.web import preview
 from wakeguard.vision.features import face_inputs, jaw_open
 
@@ -33,8 +35,8 @@ def status_line(o: FrameOut, fps: float, ms: float) -> str:
             + (f"  | {c.message}" if c.message else "") + (f"  events {o.onsets}" if o.onsets else ""))
 
 
-def main() -> None:
-    """Starts everything, then handles one camera frame per loop."""
+def parse_args() -> argparse.Namespace:
+    """Command line options."""
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--backend", default="cv2", choices=["cv2", "rpicam", "picamera2", "video"])
     ap.add_argument("--video", help="play this file as the camera (sets --backend video)")
@@ -57,153 +59,219 @@ def main() -> None:
     ap.add_argument("--host", default="0.0.0.0")
     ap.add_argument("--no-web", action="store_true")
     a = ap.parse_args()
-
     if a.video:
         a.backend = "video"
-    cam = open_source(a.backend, index=a.camera, width=C.FRAME_WIDTH, height=C.FRAME_HEIGHT, path=a.video)
-    face = FaceOnnx(threads=C.FACE_THREADS)
-    mon = Monitor()
-    t0 = time.monotonic()
-    now = lambda: time.monotonic() - t0  # noqa: E731
+    return a
 
+
+class App:
+    """The running program: owns the camera, the face model, the Monitor, the outputs and the driver."""
+
+    def __init__(self, a: argparse.Namespace):
+        self.a = a
+        self.cam = open_source(a.backend, index=a.camera, width=C.FRAME_WIDTH, height=C.FRAME_HEIGHT, path=a.video)
+        self.face = FaceOnnx(threads=C.FACE_THREADS)
+        self.mon = Monitor()
+        self.t0 = time.monotonic()
+        self.drv: Driver | None = None
+        self.rec: Recorder | None = None   # --record
+        self.raw: Recorder | None = None   # --record-raw
+        self.times: list[float] = []       # processing time of each frame, ms
+        self.stalled = False
+        self.quit = False
+        self.last_print = self.last_preview = -1.0
+        catch_stop_signals()  # before the outputs start, so every exit goes through close()
+        self.out = Annunciator()
+        self.out.start(clock=self.now)
+
+    def now(self) -> float:
+        """Seconds since the program started."""
+        return time.monotonic() - self.t0
+
+    def run(self) -> None:
+        """Start, self-test, then one frame after another until stopped. The outputs are always switched off."""
+        try:
+            drv = self.start()
+            self.self_test()
+            self.next_t = self.last_frame_t = self.now()
+            while not self.quit and (self.a.seconds <= 0 or self.now() < self.a.seconds):
+                fr = self.cam.read()
+                t = self.now()
+                self.apply_actions(t, drv)
+                if fr is None:
+                    self.on_no_frame(t, drv)
+                else:
+                    self.on_frame(t, fr, drv)
+        except KeyboardInterrupt:
+            pass
+        finally:
+            self.close()
+
+    # --- start ---
+    def start(self) -> Driver:
+        """Opens the recordings, the driver's profile, the web page and the camera."""
+        a = self.a
+        self.shared, profiles = Shared(), Profiles()
+        if a.record:
+            self.rec = Recorder(a.record, fps=C.FPS)
+            say(f"recording to {self.rec.path} (test/demo only)")
+        if a.record_raw:
+            self.raw = Recorder(a.record_raw, fps=C.FPS, overlay=False, quality=90, backlog=6)
+            say(f"recording raw frames to {self.raw.path} (test/dev only)")
+        self.drv = Driver(self.mon, profiles, a.profile, a.mute, source=a.video or a.backend)
+        if not a.no_web:
+            from wakeguard.web.server import serve
+            serve(self.shared, profiles, a.host, a.port)
+            say(f"dashboard: http://{'localhost' if a.host == '0.0.0.0' else a.host}:{a.port}/")
+        self.cam.start()
+        return self.drv
+
+    def self_test(self) -> None:
+        """The camera must send a frame within 3 s and the LED/buzzer must accept commands."""
+        first = None
+        while first is None and self.now() < 3.0:
+            first = self.cam.read()
+        io_ok = self.out.self_test(clock=self.now)
+        reason = "no camera frame in 3 s" if first is None else "" if io_ok else "LED/buzzer driver"
+        self.shared.set_outputs(io_ok, simulated=isinstance(self.out.driver, MockDriver))
+        self.mon.start(self.now(), self_test_ok=not reason, reason=reason)
+        say(f"self-test {'passed' if not reason else 'FAILED: ' + reason} (outputs: {type(self.out.driver).__name__}); "
+            f"calibrating: look ahead, stay awake for {C.CALIB_S:.0f} s")
+
+    # --- every turn of the loop ---
+    def apply_actions(self, t: float, drv: Driver) -> None:
+        """Carries out the buttons pressed on the web page."""
+        for act in self.shared.take_actions():
+            try:
+                drv.apply(t, act)
+            except Exception as e:  # noqa: BLE001
+                say(f"action {act.get('action')} failed: {type(e).__name__}: {e}")
+
+    def on_no_frame(self, t: float, drv: Driver) -> None:
+        """The camera sent nothing: after CAMERA_STALL_S, announce a fault (or keep a sounding L3)."""
+        blind_s = t - self.last_frame_t
+        if blind_s <= C.CAMERA_STALL_S:
+            return
+        cmd = self.mon.stalled(t, blind_s)
+        self.out.update(t, cmd, drv.muted)
+        self.shared.publish_fault(t, cmd, drv.muted, drv.profile["name"], trip=drv.trip_status(t))
+        if not self.stalled:
+            drv.record(t, "fault", reason="camera stalled", message=cmd.message)
+            self.stalled = True
+        if t - self.last_print >= 1.0:
+            say(f"[{t:7.1f}s] FAULT: {cmd.message}")
+            self.last_print = t
+        time.sleep(0.05)
+
+    def on_frame(self, t: float, fr: Frame, drv: Driver) -> None:
+        """One camera frame: face -> rules -> LED and buzzer, then recording, log and web page."""
+        self.last_frame_t = t
+        if self.stalled:
+            drv.record(t, "fault_end", reason="camera back")
+            self.stalled = False
+        self.mon.sm.camera_back(t)
+        if t < self.next_t:  # the camera is faster than 12 fps: skip this frame
+            return
+        self.next_t = max(self.next_t + 1.0 / C.FPS, t - 0.5)  # after a delay, do not rush to catch up
+
+        p0 = time.perf_counter()
+        img = apply_color_mode(rotate_frame(fr.rgb, self.a.rotate), self.a.color)
+        h, w = img.shape[:2]
+        res = self.face.detect(img)
+        o = self.mon.step(t, face_inputs(res), w, h, muted=drv.muted, jaw=jaw_open(res))
+        self.out.update(t, o.command, drv.muted)
+        ms = (time.perf_counter() - p0) * 1000
+        self.times.append(ms)
+
+        self.send_preview(t, img, res)
+        self.record_video(img, res, o, ms)
+        self.report(t, o, ms, drv)
+        if self.a.show:
+            self.show_window(fr.rgb, o)
+
+    # --- after the alert is out ---
+    def send_preview(self, t: float, img: np.ndarray, res: FaceResult) -> None:
+        """Camera picture for the phone, only while one asks for it."""
+        if t - self.last_preview < preview.INTERVAL_S or not self.shared.preview_wanted():
+            return
+        self.last_preview = t
+        try:
+            self.shared.set_preview(preview.render(img, res.landmarks))
+        except Exception as e:  # noqa: BLE001
+            say(f"preview failed: {type(e).__name__}: {e}")
+
+    def record_video(self, img: np.ndarray, res: FaceResult, o: FrameOut, ms: float) -> None:
+        """Test recordings (--record, --record-raw)."""
+        if self.raw is not None:
+            self.raw.write(img, None)
+        if self.rec is not None:
+            try:
+                self.rec.write(img, res.landmarks, state=o.state, kind=o.command.kind, led=o.command.led,
+                               closed_s=o.closed_s, l1_share=o.l1_share, l1_threshold=o.l1_threshold,
+                               fps=self.mon.rules.health.fps, ms=ms)
+            except Exception as e:  # noqa: BLE001
+                say(f"recording failed, stopped: {e}")
+                self.rec = None
+
+    def report(self, t: float, o: FrameOut, ms: float, drv: Driver) -> None:
+        """Trip log and learning, web page, status line."""
+        try:
+            drv.note_frame(o, ms)
+        except Exception as e:  # noqa: BLE001
+            if t - self.last_print >= 1.0:
+                say(f"trip log/profile write failed: {type(e).__name__}: {e}")
+        fps, typical_ms = self.mon.rules.health.fps, float(np.median(self.times[-24:]))
+        self.shared.publish(o, fps=fps, ms=typical_ms, muted=drv.muted, profile=drv.profile["name"],
+                            calib_progress=self.mon.calibration_progress, trip=drv.trip_status(t),
+                            learning=drv.learning_status(), settings=drv.rules_settings())
+        if t - self.last_print >= 1.0 or o.onsets:
+            say(status_line(o, fps, typical_ms))
+            self.last_print = t
+
+    def show_window(self, rgb: np.ndarray, o: FrameOut) -> None:
+        """Preview window on a laptop (--show): q quits, r calibrates again."""
+        import cv2
+        bgr = cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)
+        col = {"green": (0, 170, 0), "blue": (255, 120, 0), "yellow": (0, 200, 255), "red": (0, 0, 255),
+               "white": (255, 255, 255)}[o.command.led]
+        cv2.rectangle(bgr, (0, 0), (bgr.shape[1], 40), col, -1)
+        cv2.putText(bgr, f"{o.state} {o.command.kind}", (10, 28), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (0, 0, 0), 2)
+        cv2.imshow("E05_DDD", bgr)
+        key = cv2.waitKey(1) & 0xFF
+        if key == ord("q"):
+            self.quit = True
+        if key == ord("r"):
+            self.shared.post("recalibrate")
+
+    # --- stop ---
+    def close(self) -> None:
+        """Buzzer off first, then close the rest, each step even if the one before failed."""
+        for sig in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):  # a second Ctrl+C must not leave the buzzer on
+            signal.signal(sig, signal.SIG_IGN)
+        for part, step in ((self.out, "close"), (self.drv, "end_trip"), (self.rec, "close"), (self.raw, "close"),
+                           (self.cam, "stop"), (self.face, "close")):
+            if part is None:
+                continue
+            try:
+                getattr(part, step)()
+            except Exception as e:  # noqa: BLE001
+                say(f"shutdown: {type(part).__name__}.{step} failed: {e}")
+        if self.times:
+            say(f"processed {len(self.times)} frames, median {np.median(self.times):.1f} ms, "
+                f"p95 {np.percentile(self.times, 95):.1f} ms; transitions {self.mon.sm.history}")
+
+
+def catch_stop_signals() -> None:
+    """Stopping the service or closing the SSH session ends the program like Ctrl+C."""
     def stop(*_):
         raise KeyboardInterrupt
     signal.signal(signal.SIGTERM, stop)
-    if signal.getsignal(signal.SIGHUP) != signal.SIG_IGN:  # SSH session closed
+    if signal.getsignal(signal.SIGHUP) != signal.SIG_IGN:  # under nohup it stays ignored
         signal.signal(signal.SIGHUP, stop)
-    out = Annunciator()
-    out.start(clock=now)
-    drv: Driver | None = None
-    rec = None
-    raw = None
-    times: list[float] = []
-    try:
-        shared, profiles = Shared(), Profiles()
-        if a.record:
-            from wakeguard.recorder import Recorder
-            rec = Recorder(a.record, fps=C.FPS)
-            say(f"recording to {rec.path} (test/demo only)")
-        if a.record_raw:
-            from wakeguard.recorder import Recorder
-            raw = Recorder(a.record_raw, fps=C.FPS, overlay=False, quality=90, backlog=6)
-            say(f"recording raw frames to {raw.path} (test/dev only)")
-        drv = Driver(mon, profiles, a.profile, a.mute, source=a.video or a.backend)
 
-        if not a.no_web:
-            from wakeguard.web.server import serve
-            serve(shared, profiles, a.host, a.port)
-            say(f"dashboard: http://{'localhost' if a.host == '0.0.0.0' else a.host}:{a.port}/")
 
-        cam.start()
-        first = None
-        while first is None and now() < 3.0:  # self-test: a frame within 3 s
-            first = cam.read()
-        io_ok = out.self_test(clock=now)
-        reason = "" if first is not None and io_ok else ("no camera frame in 3 s" if first is None else "LED/buzzer driver")
-        shared.set_outputs(io_ok, simulated=isinstance(out.driver, MockDriver))
-        mon.start(now(), self_test_ok=first is not None and io_ok, reason=reason)
-        say(f"self-test {'passed' if not reason else 'FAILED: ' + reason} (outputs: {type(out.driver).__name__}); "
-              f"calibrating: look ahead, stay awake for {C.CALIB_S:.0f} s")
-
-        next_t, last_frame_t, last_print = now(), now(), -1.0
-        last_preview = -1.0
-        stalled = False
-        cv2 = None
-        if a.show:
-            import cv2
-        while a.seconds <= 0 or now() < a.seconds:
-            fr = cam.read()
-            t = now()
-            for act in shared.take_actions():
-                try:
-                    drv.apply(t, act)
-                except Exception as e:  # noqa: BLE001
-                    say(f"action {act.get('action')} failed: {type(e).__name__}: {e}")
-            if fr is None:
-                if t - last_frame_t > C.CAMERA_STALL_S:
-                    cmd = mon.stalled(t, t - last_frame_t)
-                    out.update(t, cmd, drv.muted)
-                    shared.publish_fault(t, cmd, drv.muted, drv.profile["name"], trip=drv.trip_status(t))
-                    if not stalled:
-                        drv.record(t, "fault", reason="camera stalled", message=cmd.message)
-                        stalled = True
-                    if t - last_print >= 1.0:
-                        say(f"[{t:7.1f}s] FAULT: {cmd.message}")
-                        last_print = t
-                    time.sleep(0.05)
-                continue
-            last_frame_t = t
-            if stalled:
-                drv.record(t, "fault_end", reason="camera back")
-                stalled = False
-            mon.sm.camera_back(t)
-            if t < next_t:
-                continue
-            next_t = max(next_t + 1.0 / C.FPS, t - 0.5)  # after a delay, do not rush to catch up
-            p0 = time.perf_counter()
-            img = apply_color_mode(rotate_frame(fr.rgb, a.rotate), a.color)
-            h, w = img.shape[:2]
-            res = face.detect(img)
-            o = mon.step(t, face_inputs(res), w, h, muted=drv.muted, jaw=jaw_open(res))
-            out.update(t, o.command, drv.muted)
-            ms = (time.perf_counter() - p0) * 1000
-            if t - last_preview >= preview.INTERVAL_S and shared.preview_wanted():
-                last_preview = t
-                try:
-                    shared.set_preview(preview.render(img, res.landmarks))
-                except Exception as e:  # noqa: BLE001
-                    say(f"preview failed: {type(e).__name__}: {e}")
-            times.append(ms)
-            if raw is not None:
-                raw.write(img, None)
-            if rec is not None:
-                try:
-                    rec.write(img, res.landmarks, state=o.state, kind=o.command.kind, led=o.command.led,
-                              closed_s=o.closed_s, l1_share=o.l1_share, l1_threshold=o.l1_threshold,
-                              fps=mon.rules.health.fps, ms=ms)
-                except Exception as e:  # noqa: BLE001
-                    say(f"recording failed, stopped: {e}")
-                    rec = None
-            try:
-                drv.note_frame(o, ms)
-            except Exception as e:  # noqa: BLE001
-                if t - last_print >= 1.0:
-                    say(f"trip log/profile write failed: {type(e).__name__}: {e}")
-            shared.publish(o, fps=mon.rules.health.fps, ms=float(np.median(times[-24:])), muted=drv.muted,
-                           profile=drv.profile["name"], calib_progress=mon.calibration_progress,
-                           trip=drv.trip_status(t), learning=drv.learning_status(), settings=drv.rules_settings())
-            if t - last_print >= 1.0 or o.onsets:
-                say(status_line(o, mon.rules.health.fps, float(np.median(times[-24:]))))
-                last_print = t
-            if cv2 is not None:
-                bgr = cv2.cvtColor(fr.rgb, cv2.COLOR_RGB2BGR)
-                col = {"green": (0, 170, 0), "blue": (255, 120, 0), "yellow": (0, 200, 255), "red": (0, 0, 255),
-                       "white": (255, 255, 255)}[o.command.led]
-                cv2.rectangle(bgr, (0, 0), (w, 40), col, -1)
-                cv2.putText(bgr, f"{o.state} {o.command.kind}", (10, 28), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (0, 0, 0), 2)
-                cv2.imshow("E05_DDD", bgr)
-                key = cv2.waitKey(1) & 0xFF
-                if key == ord("q"):
-                    break
-                if key == ord("r"):
-                    shared.post("recalibrate")
-    except KeyboardInterrupt:
-        pass
-    finally:
-        # Buzzer off first. A second Ctrl+C must not interrupt this, or the buzzer could stay on.
-        signal.signal(signal.SIGTERM, signal.SIG_IGN)
-        signal.signal(signal.SIGINT, signal.SIG_IGN)
-        signal.signal(signal.SIGHUP, signal.SIG_IGN)
-        for step in (out.close, drv.end_trip if drv else None, rec.close if rec else None, raw.close if raw else None, cam.stop, face.close):
-            if step is None:
-                continue
-            try:
-                step()
-            except Exception as e:  # noqa: BLE001
-                say(f"shutdown: {getattr(step, '__qualname__', step)} failed: {e}")
-        if times:
-            say(f"processed {len(times)} frames, median {np.median(times):.1f} ms, p95 {np.percentile(times, 95):.1f} ms;"
-                  f" transitions {mon.sm.history}")
+def main() -> None:
+    App(parse_args()).run()
 
 
 if __name__ == "__main__":
