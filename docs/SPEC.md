@@ -65,7 +65,7 @@ Parallel-safe: T1, T2, T3, T4, T5 touch disjoint files (see each "Files"); T3 an
 
 ## T1. Pi deployment: slim image, systemd unit, watchdog
 **Why.** The product must start by itself when the car powers the Pi, restart if it hangs, and ship nothing from
-`lab/` (MediaPipe, MLP). Today `deploy/Dockerfile` still runs the old MLP app.
+`lab/` (MediaPipe, MLP). Done 2026-12-25: steps 1 and 2 (requirements, Dockerfile). Not done: watchdog, systemd unit.
 
 **Files (owned):** `deploy/Dockerfile`, `deploy/requirements-pi.txt` (new), `deploy/wakeguard.service` (new),
 `deploy/README.md` (new), `wakeguard/watchdog.py` (new), `wakeguard/app.py` (only: call the watchdog each loop),

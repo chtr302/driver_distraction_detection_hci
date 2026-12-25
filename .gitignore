@@ -32,3 +32,10 @@ logs/
 
 # Driver profiles (wakeguard/web/state.Profiles): personal data
 profiles/
+
+# Recordings of people and private working papers: kept on the team's machines, never in the public repo
+docs/E05_DDD_quay_*/
+docs/on-tap/
+docs/report/BAO-VE-HOI-DAP.*
+docs/report/REVIEW-*
+docs/diagrams/report/fig-3-7-2-calib.png
