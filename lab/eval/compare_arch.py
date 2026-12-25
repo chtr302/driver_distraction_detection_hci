@@ -26,7 +26,7 @@ from pathlib import Path
 
 import numpy as np
 
-from wakeguard.config import THRESHOLD_LV1, THRESHOLD_LV2
+from lab.config import THRESHOLD_LV1, THRESHOLD_LV2
 from lab.training.eye_dataset import DROWSY, _runs, load_all
 from lab.eval.bench_gru import tank
 from lab.training.train_gru import calib_offsets, folds, sigmoid, FPS

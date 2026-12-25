@@ -8,7 +8,7 @@ last-reviewed: 2026-12-04
 Selected landmarks, normalization, feature vector, window length/FPS, model, ONNX export.
 
 ## Current implementation (MLP)
-- 20 landmarks (see `wakeguard/config.py`), centroid-normalized, 60-dim vector, `models/mlp/wakeguard_mlp.onnx`.
+- 20 landmarks (see `lab/config.py`), centroid-normalized, 60-dim vector, `models/mlp/wakeguard_mlp.onnx`.
 - Out of date as a description of the model: the old app (`lab/baselines/mlp/app.py`) still runs this MLP, but the model is now GRU v3
   ("Final model" below, `models/eye_gru_v3`); the product app `wakeguard/app.py` is being built on it.
 
@@ -102,7 +102,7 @@ Rule baseline first, GRU second, same loader and same leave-one-person-out evalu
   these differences are indicative, not significant. Most false alerts come from NTHU005 (all methods).
 
 ### Pure GRU vs 3 layers (2026-11-20, `lab/eval/compare_arch.py`, `runs/gru_v2/compare_h48.json`)
-GRU 48 v2 + per-driver offset, water tank as in `wakeguard/config.py`; events pooled over the 4 NTHU people
+GRU 48 v2 + per-driver offset, water tank as in `lab/config.py`; events pooled over the 4 NTHU people
 (24 events, only 11.1 awake minutes in total: 1 false alert = 5.4/h); UTA alert videos 7.9 h.
 
 | Arm | NTHU recall | detect | NTHU FA/h any / red | UTA alert FA/h any / red | UTA drowsy videos alerted |

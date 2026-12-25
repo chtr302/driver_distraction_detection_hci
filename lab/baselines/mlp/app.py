@@ -7,11 +7,8 @@ from flask import Flask, Response, jsonify, render_template
 from pathlib import Path
 
 # --- CORE LOGIC IMPORTS ---
-from wakeguard.config import (
-    DEFAULT_MODEL_PATH, LATEST_MODEL_INFO,
-    CALIBRATION_SECONDS, MAX_SCORE,
-    CAMERA_INDEX, FRAME_WIDTH, FRAME_HEIGHT
-)
+from lab.config import DEFAULT_MODEL_PATH, LATEST_MODEL_INFO, CALIBRATION_SECONDS, MAX_SCORE
+from wakeguard.config import CAMERA_INDEX, FRAME_WIDTH, FRAME_HEIGHT
 from lab.baselines.mlp.models import load_onnx_model
 from lab.baselines.mlp.vision import build_face_detector, extract_landmarks, normalize_landmarks
 from lab.baselines.mlp.water_tank import AlertManager

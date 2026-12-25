@@ -25,7 +25,7 @@ from pathlib import Path
 
 import numpy as np
 
-from wakeguard.config import MAX_SCORE, SCORE_DECAY, SCORE_INCREMENT_MODEL, THRESHOLD_LV1, THRESHOLD_LV2
+from lab.config import MAX_SCORE, SCORE_DECAY, SCORE_INCREMENT_MODEL, THRESHOLD_LV1, THRESHOLD_LV2
 from lab.training.eye_dataset import DROWSY, _runs, load_all
 from lab.training.eye_eval import threshold_at_fpr
 from lab.eval.eval_b0 import fit_b0

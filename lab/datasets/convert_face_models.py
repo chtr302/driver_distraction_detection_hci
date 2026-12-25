@@ -17,7 +17,8 @@ from pathlib import Path
 
 import numpy as np
 
-from wakeguard.config import FACE_LANDMARKER_PATH, MODELS_DIR
+from lab.config import FACE_LANDMARKER_PATH
+from wakeguard.config import MODELS_DIR
 
 MODELS = {  # name inside the .task -> deterministic test input
     "face_detector": lambda rng: rng.uniform(-1, 1, (1, 128, 128, 3)).astype(np.float32),

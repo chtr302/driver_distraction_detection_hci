@@ -2,7 +2,7 @@ import numpy as np
 from mediapipe.tasks import python
 from mediapipe.tasks.python import vision
 from typing import Sequence, List
-from wakeguard.config import FACE_LANDMARKER_PATH, ALL_POINTS
+from lab.config import FACE_LANDMARKER_PATH, ALL_POINTS
 
 def build_face_detector() -> vision.FaceLandmarker:
     if not FACE_LANDMARKER_PATH.exists():

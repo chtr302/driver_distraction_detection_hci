@@ -28,7 +28,7 @@ import numpy as np
 
 from lab.baselines.mlp.water_tank import AlertManager
 from wakeguard.vision.capture import Cv2Source, apply_color_mode
-from wakeguard.config import MAX_SCORE, THRESHOLD_LV1, THRESHOLD_LV2
+from lab.config import MAX_SCORE, THRESHOLD_LV1, THRESHOLD_LV2
 from wakeguard.vision.features import BLEND_FEATURES, EAR_POINTS, EyeFeatureStream, baseline, raw_features
 from wakeguard.vision.face_onnx import FaceOnnx
 from wakeguard.vision.face_types import BLENDSHAPE_NAMES

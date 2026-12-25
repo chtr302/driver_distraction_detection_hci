@@ -1,7 +1,4 @@
-from wakeguard.config import (
-    MAX_SCORE, THRESHOLD_LV1, THRESHOLD_LV2,
-    SCORE_INCREMENT_MODEL, SCORE_INCREMENT_POSE, SCORE_DECAY
-)
+from lab.config import MAX_SCORE, THRESHOLD_LV1, THRESHOLD_LV2, SCORE_INCREMENT_MODEL, SCORE_INCREMENT_POSE, SCORE_DECAY
 
 class AlertManager:
     def __init__(self):

@@ -20,7 +20,7 @@ wakeguard/
                        (runs on the camera loop's thread; the web only queues actions)
   console.py           say(): status lines for the terminal
   monitor.py           per-frame engine without I/O: Rules (all layers) and Monitor (calibration + GRU + Rules)
-  config.py            constants and rule parameters, one place
+  config.py            all settings of the product (settings of the old MLP version: lab/config.py)
   state_machine.py     BOOT -> SELF_TEST -> CALIBRATING -> MONITORING -> DEGRADED -> FAULT
   vision/              capture.py, face_onnx.py, face_types.py, features.py (13 raw -> 15 inputs)
   model/gru_alarm.py   GRU v3 ensemble -> z, EMA

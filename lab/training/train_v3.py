@@ -34,7 +34,7 @@ import torch
 from sklearn.metrics import roc_auc_score
 from torch import nn
 
-from wakeguard.config import THRESHOLD_LV1
+from lab.config import THRESHOLD_LV1
 from lab.training.eye_dataset import EDGE_S, _runs, load_all
 from lab.training.eye_eval import TARGET_FPR, person_metrics
 from lab.training.gru_data import Bags, Crops, scaler

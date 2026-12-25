@@ -28,7 +28,7 @@ from pathlib import Path
 
 import numpy as np
 
-from wakeguard.config import MAX_SCORE, THRESHOLD_LV1, THRESHOLD_LV2
+from lab.config import MAX_SCORE, THRESHOLD_LV1, THRESHOLD_LV2
 from lab.training.eye_dataset import DROWSY, _runs, load_all
 from lab.training.train_v3 import add_v3_labels, folds_v3, offsets
 

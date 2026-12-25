@@ -19,7 +19,7 @@ import numpy as np
 import onnxruntime as ort
 import torch
 
-from wakeguard.config import SCORE_DECAY, SCORE_INCREMENT_MODEL, THRESHOLD_LV1, THRESHOLD_LV2
+from lab.config import SCORE_DECAY, SCORE_INCREMENT_MODEL, THRESHOLD_LV1, THRESHOLD_LV2
 from wakeguard.vision.features import FEATURE_NAMES
 from lab.training.gru_model import EyeGRU
 from lab.training.export_gru_onnx import Step

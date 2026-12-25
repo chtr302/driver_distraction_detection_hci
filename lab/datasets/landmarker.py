@@ -9,7 +9,7 @@ import numpy as np
 from mediapipe.tasks import python
 from mediapipe.tasks.python import vision
 
-from wakeguard.config import FACE_LANDMARKER_PATH
+from lab.config import FACE_LANDMARKER_PATH
 from wakeguard.vision.face_types import BLENDSHAPE_NAMES, NUM_LANDMARKS, FaceResult  # noqa: F401 (re-export)
 
 RUNNING_MODES = ("image", "video")

@@ -28,7 +28,7 @@ import numpy as np
 import torch
 from sklearn.metrics import roc_auc_score
 
-from wakeguard.config import THRESHOLD_LV1, THRESHOLD_LV2
+from lab.config import THRESHOLD_LV1, THRESHOLD_LV2
 from lab.training.gru_model import EyeGRU
 from lab.training.eye_dataset import load_nthu18, load_sust
 from lab.eval.bench_gru import tank
