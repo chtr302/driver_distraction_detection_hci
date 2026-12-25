@@ -23,7 +23,7 @@ Lệnh chạy, gõ trên Mac:
 ```bash
 ssh -4 e05-ptit@e05-ptit.local
 cd ~/wakeguard
-.venv/bin/python -m wakeguard.app --backend rpicam --rotate 180 --profile <ten_nguoi_test> 2>&1 | tee /tmp/test_$(date +%H%M).log   # --rotate 180: camera lắp ngược
+.venv/bin/python -m wakeguard.app --backend rpicam --profile <ten_nguoi_test> 2>&1 | tee /tmp/test_$(date +%H%M).log   # camera lắp ngược: config.py đã xoay sẵn (PI_CAMERA_ROTATION), không thêm --rotate
 ```
 
 Mở trên điện thoại: `http://192.168.1.241:5051/`. Nếu IP đổi: chạy `hostname -I` trên Pi để xem.

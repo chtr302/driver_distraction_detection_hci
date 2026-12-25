@@ -13,6 +13,7 @@ LATEST_MODEL_INFO = MODELS_DIR / "mlp" / "latest_model.txt"
 CAMERA_INDEX = 0
 FRAME_WIDTH = 640
 FRAME_HEIGHT = 480
+PI_CAMERA_ROTATION = 180  # the OV5647 is mounted upside down in the enclosure; the sensor flips it (0 or 180)
 
 # --- LANDMARK GROUPS ---
 LEFT_EYE = [33, 160, 158, 133, 153, 144]

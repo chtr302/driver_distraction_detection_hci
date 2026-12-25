@@ -13,7 +13,7 @@ from dataclasses import dataclass
 import cv2
 import numpy as np
 
-from wakeguard.config import CAMERA_INDEX, FRAME_HEIGHT, FRAME_WIDTH
+from wakeguard.config import CAMERA_INDEX, FRAME_HEIGHT, FRAME_WIDTH, PI_CAMERA_ROTATION
 
 COLOR_MODES = ("rgb", "gray3", "gray3_clahe")
 
@@ -47,7 +47,9 @@ class Picamera2Source:
 
     def __init__(self, width: int = FRAME_WIDTH, height: int = FRAME_HEIGHT,
                  sensor_size: tuple[int, int] | None = None, tuning: str | None = None,
-                 noise_reduction: str | None = None, fps: float | None = None):
+                 noise_reduction: str | None = None, fps: float | None = None,
+                 rotation: int = PI_CAMERA_ROTATION):
+        from libcamera import Transform
         from picamera2 import Picamera2  # only importable on the Pi
 
         tuning_data = Picamera2.load_tuning_file(tuning) if tuning else None
@@ -60,12 +62,13 @@ class Picamera2Source:
             controls["NoiseReductionMode"] = getattr(lc.draft.NoiseReductionModeEnum, noise_reduction)
         extra = {"raw": {"size": sensor_size}} if sensor_size else {}  # raw=None would drop the raw stream
         config = self._cam.create_video_configuration(
-            main={"size": (width, height), "format": "RGB888"}, controls=controls, **extra)
+            main={"size": (width, height), "format": "RGB888"}, controls=controls,
+            transform=Transform(hflip=rotation == 180, vflip=rotation == 180), **extra)
         self._cam.configure(config)
         applied = self._cam.camera_configuration()
         mode = (applied.get("raw") or {}).get("size") or (applied.get("sensor") or {}).get("output_size")
         self._info = {
-            "backend": "picamera2", "width": width, "height": height, "flip": False,
+            "backend": "picamera2", "width": width, "height": height, "flip": False, "rotation": rotation,
             "sensor_mode": list(mode) if mode else None,
             "tuning": tuning or "default", "noise_reduction": noise_reduction or "default",
         }
@@ -103,13 +106,18 @@ class RpicamSource:
 
     def __init__(self, width: int = FRAME_WIDTH, height: int = FRAME_HEIGHT,
                  sensor_size: tuple[int, int] | None = None, tuning: str | None = None,
-                 noise_reduction: str | None = None, fps: float | None = 30):
+                 noise_reduction: str | None = None, fps: float | None = 30,
+                 rotation: int = PI_CAMERA_ROTATION):
+        if rotation not in (0, 180):
+            raise ValueError("the sensor can only rotate by 0 or 180 degrees")
         self._w, self._h = width, height
         self._frame_bytes = width * height * 3 // 2
         self._cmd = ["rpicam-vid", "-t", "0", "-n", "--codec", "yuv420", "--flush",
                      "--width", str(width), "--height", str(height), "-o", "-"]
         if fps:
             self._cmd += ["--framerate", str(fps)]
+        if rotation:
+            self._cmd += ["--rotation", str(rotation)]  # done in the sensor readout: no CPU cost
         if sensor_size:
             self._cmd += ["--mode", f"{sensor_size[0]}:{sensor_size[1]}:10:P"]
         if tuning:
@@ -117,7 +125,7 @@ class RpicamSource:
         if noise_reduction:
             self._cmd += ["--denoise", noise_reduction]  # auto | off | cdn_off | cdn_fast | cdn_hq
         self._info = {
-            "backend": "rpicam-vid", "width": width, "height": height, "flip": False,
+            "backend": "rpicam-vid", "width": width, "height": height, "flip": False, "rotation": rotation,
             "sensor_mode": list(sensor_size) if sensor_size else "auto",
             "tuning": tuning or "default", "noise_reduction": noise_reduction or "default",
         }

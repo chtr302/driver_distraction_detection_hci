@@ -10,11 +10,13 @@ Raspberry Pi 4, OV5647 camera + 2 IR lamps, LED/buzzer GPIO (`wakeguard/config.p
   apart by rhythm alone (`wakeguard/io/patterns.py`); the app has no volume setting.
 - Buzzer switch (2026-12-05, team lead): the 3-pin buzzer board (sounds when I/O is LOW) beeped on its own whenever
   no program drove GPIO23 (boot, app stopped, Pi shut down). It is now powered through an **MKE-M06 MOSFET module**
-  (AO4406, 3.3 V logic, SIG HIGH = load on): Pi pin 2 (5V) -> M06 5V, pin 6 -> M06 GND, pin 16 (GPIO23) -> M06 SIG;
-  M06 output + -> buzzer VCC, output - -> buzzer GND; buzzer I/O -> Pi pin 9 (GND). `BUZZER_ACTIVE_HIGH = True`.
+  (AO4406, 3.3 V logic, SIG HIGH = load on): Pi pin 2 (5V) -> M06 5V, pin 9 -> M06 GND (was pin 6 until the fan took it; team lead 2026-12-07), pin 16 (GPIO23) -> M06 SIG;
+  M06 output + -> buzzer VCC, output - -> buzzer GND; buzzer I/O -> Pi pin 9 (GND, shared with the M06 GND). `BUZZER_ACTIVE_HIGH = True`.
   Tested on the Pi: GPIO23 undriven -> silent, LOW -> silent, HIGH -> sound (team lead listening).
   Trade-off: if the Pi hangs or loses power the buzzer is silent, not stuck on; a hung app is the watchdog's job (SPEC T1).
   The module's own SIG pull-down is not documented; the undriven test passing is the evidence.
+- Fan (30 mm, Pi box): pin 4 (5V) and pin 6 (GND), always on (team lead, 2026-12-07).
+- LED RGB: common anode on pin 1 (3V3); R/G/B on GPIO17/27/22 (pins 11/13/15) through 1 kΩ, active-low.
 - Screen on the Pi for the driver's feedback buttons ("Hữu ích" / "Báo sai"), being designed (2026-11-06). Model and connection not chosen.
 - Risk: 2 lamps x 3 W is ~1.8 A at 3.3 V, above what a typical ESP32 board's 3.3 V regulator supplies (~1 A, board not checked). Safer: lamp current from a separate 5 V buck, ESP32 only switches/dims it through a MOSFET. Lamp current not measured.
 
@@ -24,6 +26,8 @@ Raspberry Pi 4, OV5647 camera + 2 IR lamps, LED/buzzer GPIO (`wakeguard/config.p
   Out of date since the reflash (Pi OS Lite trixie, 2026-12-05): `camera_auto_detect=1` finds the ov5647, no overlay needed.
 - Camera: OV5647, 3.6 mm lens, 67° FOV, "night vision" variant. Sees IR (no IR-cut in the dark).
   Daylight/indoor image has a pink cast; libcamera ships `ov5647_noir.json` tuning.
+  Mounted upside down (2026-12-16): `PI_CAMERA_ROTATION = 180` in `wakeguard/config.py`; the sensor flips the
+  readout (`rpicam-vid --rotation 180` / picamera2 `Transform`), so no CPU cost. Set it to 0 if the camera is remounted.
 - **IR lamps must not be powered from the camera board.** With the 2 IR lamps mounted (powered through the
   camera's 3.3 V screw holes): first the sensor failed to probe (`ov5647_read: i2c read error ... = -5`,
   `get_throttled=0x50000`), later the Pi did not boot at all on its supply. Without the lamps: camera probes,
