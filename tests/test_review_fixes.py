@@ -372,3 +372,81 @@ def test_new_driver_starts_with_no_yawns_and_keeps_their_own_settings():
     mon.start(0.0)
     mon.recalibrate(3.0, new_driver=True)
     assert (mon.rules.yawn.count(3.0), mon.rules.yawn.need, mon.rules.distraction.need_s) == (0, 5, 2.0)
+
+
+# --- faults and lost faces (2026-12-25, list C) ----------------------------------------------------------------------
+def test_broken_buzzer_stays_a_fault_when_frames_arrive():
+    mon = Monitor(alarm=FakeGru())
+    mon.start(0.0, self_test_ok=False, reason="LED/buzzer driver", outputs_ok=False)
+    mon.sm.camera_back(0.1)
+    o = mon.step(0.1, face(), 640, 480)
+    assert o.state == "FAULT" and o.command.kind == "fault" and "còi" in o.command.message
+    mon.recalibrate(1.0)  # the button on the phone cannot clear it either
+    assert mon.sm.state == State.FAULT
+
+
+def test_camera_that_starts_late_recovers():
+    mon = Monitor(alarm=FakeGru())
+    mon.start(0.0, self_test_ok=False, reason="no camera frame in 3 s")
+    mon.sm.camera_back(5.0)
+    assert mon.sm.state == State.CALIBRATING
+
+
+def test_device_page_blames_the_buzzer_not_the_camera():
+    mon = Monitor(alarm=FakeGru())
+    mon.start(0.0, self_test_ok=False, reason="LED/buzzer driver", outputs_ok=False)
+    sh = Shared()
+    sh.set_outputs(False, simulated=False)
+    sh.publish(mon.step(0.1, face(), 640, 480), fps=12.0, ms=10.0, muted=False, profile="An", calib_progress=0.0)
+    status = {i["id"]: i["status"] for i in sh.device()}
+    assert (status["camera"], status["outputs"]) == ("ok", "fail")
+
+
+def test_no_face_is_shown_and_heard_over_an_l1_message():
+    from wakeguard.rules.arbiter import Arbiter
+    a = Arbiter()
+    assert a.step(0.0, State.MONITORING, l1_onset=True).kind == "drowsy"
+    c = a.step(12.0, State.DEGRADED, no_face=True, no_face_onset=True)
+    assert (c.kind, c.chime) == ("no_face", "notice")
+    assert a.step(13.0, State.DEGRADED, slow=True).kind == "drowsy"  # slow processing stays below L1
+    assert a.step(14.0, State.MONITORING).kind == "drowsy"
+
+
+def test_leaving_the_seat_while_looking_away_ends_the_distraction_beep():
+    r = Monitor(alarm=FakeGru()).rules
+    r.sm.go(0, State.SELF_TEST)
+    r.sm.self_test_done(0, True)
+    r.sm.calibration_done(0)
+    r.distraction_alerts = True
+    away = np.zeros(13)
+    away[8:10], away[11] = 0.3, 40.0
+    outs = [r.step(i / 12, away if i < 48 else None, 0.0) for i in range(12 * 20)]
+    assert outs[12 * 8].command.kind == "distracted"  # a short loss still counts as looking away
+    first = next(o for o in outs if "no_face" in o.onsets)
+    assert (first.command.kind, first.command.chime) == ("no_face", "notice")
+    assert outs[-1].command.kind == "no_face"
+
+
+def test_each_new_camera_fault_beeps_but_not_more_than_every_5_min():
+    from wakeguard.rules.arbiter import Arbiter
+    a = Arbiter()
+
+    def fault(t):
+        c = a.step(t, State.FAULT).chime, a.step(t + 1, State.FAULT).chime
+        a.step(t + 2, State.MONITORING)
+        return c
+    assert [fault(t) for t in (0, 60, 400)] == [("fault", None), (None, None), ("fault", None)]
+
+
+def test_web_refuses_a_clashing_name_and_a_body_that_is_not_an_object(tmp_path):
+    from wakeguard.web.server import create_app
+    sh, pr = Shared(), Profiles(tmp_path)
+    pr.save(pr.load("An Nguyen"))
+    c = create_app(sh, pr, log_dir=tmp_path).test_client()
+    r = c.post("/api/action", json={"action": "select_profile", "name": "An_Nguyen"})
+    assert r.status_code == 400 and "An Nguyen" in r.get_json()["error"]
+    for name in ("An Nguyen", "Binh"):
+        assert c.post("/api/action", json={"action": "select_profile", "name": name}).status_code == 200
+    for body in ([1], "x", 5):
+        assert c.post("/api/action", json=body).status_code == 400
+    assert [x["name"] for x in sh.take_actions()] == ["An Nguyen", "Binh"]

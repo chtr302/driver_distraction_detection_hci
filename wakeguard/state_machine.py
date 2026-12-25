@@ -1,6 +1,7 @@
 """System states, so a blind monitor says so instead of looking fine.
 
-BOOT -> SELF_TEST -> CALIBRATING -> MONITORING <-> DEGRADED; FAULT when the camera stops."""
+BOOT -> SELF_TEST -> CALIBRATING -> MONITORING <-> DEGRADED; FAULT when the camera stops.
+A broken LED or buzzer is a FAULT until the program is restarted."""
 from __future__ import annotations
 
 from enum import Enum
@@ -31,6 +32,7 @@ class StateMachine:
         self.reason = ""
         self.since = 0.0
         self.calibrated = False
+        self.outputs_broken = False
         self.history: list[tuple[float, str, str, str]] = []  # (t, from, to, reason)
 
     def go(self, t: float, new: State, reason: str = "") -> bool:
@@ -44,7 +46,9 @@ class StateMachine:
         return True
 
     # --- events ---
-    def self_test_done(self, t: float, ok: bool, reason: str = "") -> None:
+    def self_test_done(self, t: float, ok: bool, reason: str = "", outputs_ok: bool = True) -> None:
+        """Start calibrating, or fault. outputs_ok=False: the LED or buzzer failed."""
+        self.outputs_broken = not outputs_ok
         self.go(t, State.CALIBRATING if ok else State.FAULT, reason or ("self-test passed" if ok else "self-test failed"))
 
     def calibration_done(self, t: float) -> None:
@@ -53,6 +57,8 @@ class StateMachine:
 
     def recalibrate(self, t: float, reason: str = "recalibrate") -> None:
         self.calibrated = False
+        if self.outputs_broken:
+            return
         self.go(t, State.CALIBRATING, reason)
 
     def degraded(self, t: float, reason: str) -> None:
@@ -68,8 +74,8 @@ class StateMachine:
             self.go(t, State.FAULT, "camera stalled")
 
     def camera_back(self, t: float) -> None:
-        """Frames are back: continue, or calibrate if that was not done yet."""
-        if self.state == State.FAULT:
+        """Frames are back: continue, or calibrate if that was not done yet. Cannot clear a broken LED or buzzer."""
+        if self.state == State.FAULT and not self.outputs_broken:
             self.go(t, State.MONITORING if self.calibrated else State.CALIBRATING, "camera back")
 
     @property

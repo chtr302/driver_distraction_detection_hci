@@ -32,6 +32,7 @@ class Shared:
         self._events: deque[dict] = deque(maxlen=30)
         self.seq = 0
         self._published: float | None = None
+        self._camera_stopped = False
         self._outputs: tuple[str, str] = ("unknown", "Chưa tự kiểm tra")
         self._preview_asked: float | None = None
         self._preview: tuple[float, bytes] | None = None
@@ -56,6 +57,7 @@ class Shared:
     def publish(self, out, *, fps: float, ms: float, muted: bool, profile: str, calib_progress: float,
                 trip: dict | None = None, learning: dict | None = None, settings: dict | None = None) -> None:
         """The camera loop stores the status of this frame."""
+        self._camera_stopped = False
         c = out.command
         with self._cond:
             self.seq += 1
@@ -81,6 +83,7 @@ class Shared:
 
     def publish_fault(self, t: float, cmd, muted: bool, profile: str, trip: dict | None = None) -> None:
         """Status while the camera sends nothing."""
+        self._camera_stopped = True
         with self._cond:
             self.seq += 1
             self._snap = {**self._snap, "seq": self.seq, "t": round(t, 2), "state": "FAULT", "kind": cmd.kind,
@@ -163,7 +166,7 @@ class Shared:
             snap, published, outputs = self._snap, self._published, self._outputs
         if published is None:
             camera = ("unknown", "Chưa có dữ liệu từ camera")
-        elif snap.get("state") == "FAULT":
+        elif self._camera_stopped:
             camera = ("fail", (snap.get("kind") == "fault" and snap.get("message")) or "Camera không gửi hình")
         elif time.monotonic() - published > C.CAMERA_STALL_S:
             camera = ("unknown", "Không có dữ liệu mới từ camera")
@@ -212,6 +215,15 @@ class Profiles:
             except (OSError, ValueError):
                 continue
         return out
+
+    def clash(self, name: str) -> str | None:
+        """Another driver whose profile uses the same file as this name, if any."""
+        try:
+            prof = json.loads(self._path(name).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return None
+        other = prof.get("name") if isinstance(prof, dict) else None
+        return other if isinstance(other, str) and other != name else None
 
     def load(self, name: str) -> dict:
         """The driver's profile, or a new one. A damaged file is set aside, not deleted.

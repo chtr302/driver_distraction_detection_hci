@@ -134,7 +134,7 @@ class App:
         io_ok = self.out.self_test(clock=self.now)
         reason = "no camera frame in 3 s" if first is None else "" if io_ok else "LED/buzzer driver"
         self.shared.set_outputs(io_ok, simulated=isinstance(self.out.driver, MockDriver))
-        self.mon.start(self.now(), self_test_ok=not reason, reason=reason)
+        self.mon.start(self.now(), self_test_ok=not reason, reason=reason, outputs_ok=io_ok)
         say(f"self-test {'passed' if not reason else 'FAILED: ' + reason} (outputs: {type(self.out.driver).__name__}); "
             f"calibrating: look ahead, stay awake for {C.CALIB_S:.0f} s")
 

@@ -114,7 +114,8 @@ class Rules:
         out.command = self.arbiter.step(
             t, self.sm.state, l2l3_level=self.micro.level, unresponsive=self.micro.unresponsive,
             distracted=distracted, l1_onset=l1_onset, no_face_onset="no_face" in h,
-            no_face=self.health.no_face, slow=self.health.slow, muted=muted, yawn_onset=yawn_onset)
+            no_face=self.health.no_face, slow=self.health.slow, muted=muted, yawn_onset=yawn_onset,
+            outputs_broken=self.sm.outputs_broken)
         out.command.events = list(ev)
         return out
 
@@ -137,10 +138,10 @@ class Monitor:
         self.size = (C.FRAME_WIDTH, C.FRAME_HEIGHT)
 
     # --- life cycle ---
-    def start(self, t: float, self_test_ok: bool = True, reason: str = "") -> None:
+    def start(self, t: float, self_test_ok: bool = True, reason: str = "", outputs_ok: bool = True) -> None:
         """Enters calibration, or fault if the self-test failed."""
         self.sm.go(t, State.SELF_TEST, "boot")
-        self.sm.self_test_done(t, self_test_ok, reason)
+        self.sm.self_test_done(t, self_test_ok, reason, outputs_ok)
         self._calib, self._calib_start = [], None
 
     def _reset_look(self) -> None:
@@ -181,7 +182,8 @@ class Monitor:
         self.sm.camera_stall(t)
         hold = self.rules.micro.level == 3 and blind_s < C.L3_STALL_HOLD_S
         return self.rules.arbiter.step(t, self.sm.state, l2l3_level=3 if hold else 0,
-                                       unresponsive=hold and self.rules.micro.unresponsive)
+                                       unresponsive=hold and self.rules.micro.unresponsive,
+                                       outputs_broken=self.sm.outputs_broken)
 
     def _finish_calibration(self, t: float) -> list[str]:
         """Checks the 30 s of calibration and stores the driver's baseline.

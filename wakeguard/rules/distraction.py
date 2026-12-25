@@ -18,6 +18,7 @@ class Distraction:
         self.active = False
         self.off_s = 0.0
         self._prev_t: float | None = None
+        self._face_t: float | None = None
         self._prev_off = False
         self._on_road_s = 0.0
 
@@ -42,9 +43,16 @@ class Distraction:
                     or raw13[PITCH] - self.base_pitch > C.DISTRACT_PITCH_DOWN_DEG)  # looking down raises the pitch
 
     def step(self, t: float, raw13: np.ndarray | None) -> bool:
-        """Adds up the time looking away; True on the frame the alert starts."""
+        """Adds up the time looking away; True on the frame the alert starts.
+        Without a face for NO_FACE_S nobody is known to look away: the alert ends and "no face" takes over."""
         dt = 1.0 / C.FPS if self._prev_t is None else min(t - self._prev_t, 0.5)
         self._prev_t = t
+        if raw13 is not None:
+            self._face_t = t
+        elif self._face_t is not None and t - self._face_t > C.NO_FACE_S + EPS:
+            self.active = self._prev_off = False
+            self.off_s = 0.0
+            return False
         off = self.off_road(raw13)
         onset = False
         if off:

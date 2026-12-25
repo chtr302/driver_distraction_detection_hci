@@ -106,8 +106,8 @@ The EU regulation allows warnings that "cascade and intensify until acknowledgem
 Times are proposals; check against the replay (how often they would fire on awake data).
 
 ### Arbiter (DECIDED)
-One command per frame by priority: L3 > L2 > fault > distraction (silent today) > L1 > no face / degraded >
-calibrating > ok (`rules/arbiter.py`). Muting never silences L2/L3.
+One command per frame by priority: L3 > L2 > fault > distraction (silent by default) > no face > L1 > yawn >
+degraded > calibrating > ok (`rules/arbiter.py`). Muting never silences L2/L3.
 
 ---
 

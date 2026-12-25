@@ -103,6 +103,7 @@ YAWN_DISPLAY_S = 30.0        # seconds the message stays
 # Health
 NO_FACE_S = 10.0             # tell the driver within 10 s (Euro NCAP)
 NO_FACE_BEEP_EVERY_S = 300.0
+FAULT_BEEP_EVERY_S = 300.0   # a new camera fault beeps at most this often
 CAMERA_STALL_S = 2.0         # no frame this long = fault
 L3_STALL_HOLD_S = 30.0       # L3 keeps sounding this long without a camera
 LOOP_STALL_S = 5.0           # main loop silent this long = fault

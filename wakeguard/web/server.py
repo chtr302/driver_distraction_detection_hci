@@ -95,8 +95,14 @@ def create_app(shared: Shared, profiles: Profiles, log_dir: Path | None = None) 
 
     @app.post("/api/action")
     def action():
-        body = request.get_json(silent=True) or {}
+        body = request.get_json(silent=True)
+        if not isinstance(body, dict):
+            return jsonify({"ok": False, "error": "a JSON object is needed"}), 400
         name = body.pop("action", None)
+        if name == "select_profile" and isinstance(body.get("name"), str):
+            other = profiles.clash(body["name"])
+            if other:
+                return jsonify({"ok": False, "error": f"tên này trùng với hồ sơ “{other}”, hãy chọn tên khác"}), 400
         return queue(str(name), **body)
 
     @app.get("/api/trips")

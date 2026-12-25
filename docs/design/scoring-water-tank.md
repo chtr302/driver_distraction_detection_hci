@@ -72,11 +72,12 @@ Three layers, each with its own job:
 | **L1 drowsiness** (state) | share of face frames in the last 120 s with EMA(z) > 2.0 is ≥ 30%; at least half the window has a face; then 5 min refractory | yellow LED + 3 short beeps once; message "Bạn đang buồn ngủ, hãy nghỉ" stays on screen until acknowledged or 5 min | beep only |
 | **L2 microsleep** | eyes closed continuously ≥ 2.0 s | red LED, 0.25 s on / 0.15 s off until the eyes are open again for 1 s | **no** |
 | **L3 sleep** | eyes closed continuously ≥ 3.0 s (≥ 6 s: same, plus message "không phản hồi") | red LED, continuous tone until the eyes are open again for 2 s | **no** |
-| **Distraction** (added 2026-11-23; **experimental: logged, silent**, `DISTRACTION_ALERTS = False`) | head turned > 25 deg (yaw) or down > 20 deg (pitch) from the calibration pose, 3 s accumulated (on-road gaps < 0.5 s ignored; face lost right after looking away counts) | yellow LED, repeating "distraction" pattern until back on the road 1 s | **no** (proposal: 3 s away at 60 km/h is 50 m blind) |
+| **Distraction** (added 2026-11-23; **experimental: logged, silent**, `DISTRACTION_ALERTS = False`) | head turned > 25 deg (yaw) or down > 20 deg (pitch) from the calibration pose, 3 s accumulated (on-road gaps < 0.5 s ignored; face lost right after looking away counts, for up to 10 s; then "no face" takes over) | yellow LED, repeating "distraction" pattern until back on the road 1 s | **no** (proposal: 3 s away at 60 km/h is 50 m blind) |
 | **No face** | no face for > 10 s (also before calibration ends) | blue LED, screen message; one beep at onset, at most once every 5 min; state DEGRADED | n/a |
-| **Fault** | camera delivers no frame for 2 s; or the camera loop itself hangs for 5 s (`LOOP_STALL_S`, watched by the buzzer thread) | white LED, message "hệ thống KHÔNG giám sát được"; one beep per journey (Euro NCAP); state FAULT | n/a |
+| **Fault** | camera delivers no frame for 2 s; or the camera loop itself hangs for 5 s (`LOOP_STALL_S`, watched by the buzzer thread) | white LED, message "hệ thống KHÔNG giám sát được"; one beep for each new fault, at most every 5 min (since 2026-12-25; before: once per program run); state FAULT. LED or buzzer failing the self-test: also FAULT, until the program is restarted | n/a |
 
-Priority when several hold (`arbiter.py`): L3 > L2 > fault > distraction > L1 > no face / degraded > calibrating > ok.
+Priority when several hold (`arbiter.py`): L3 > L2 > fault > distraction > no face > L1 > yawn > degraded > calibrating
+> ok. "No face" is above L1 since 2026-12-25: an L1 message (up to 5 min) used to hide that nobody was being watched.
 **L3 in a camera stall** (2026-12-25, team lead): an L3 that is sounding when the frames stop goes on for up to 30 s
 (`L3_STALL_HOLD_S`, chosen, not measured), then the fault takes over. An L2 is not held: it becomes the fault after 2 s.
 Slow processing (< 8 fps over 5 s) also gives DEGRADED. L2/L3 hold their alert while it is active: a second closure
