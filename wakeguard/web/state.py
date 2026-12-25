@@ -34,6 +34,7 @@ class Shared:
         self._published: float | None = None
         self._camera_stopped = False
         self._outputs: tuple[str, str] = ("unknown", "Chưa tự kiểm tra")
+        self._power: tuple[float, str, str] | None = None  # (time, status, text)
         self._preview_asked: float | None = None
         self._preview: tuple[float, bytes] | None = None
 
@@ -53,6 +54,12 @@ class Shared:
             item = ("ok", "LED/còi nhận lệnh khi khởi động (hãy nhìn đèn, nghe còi)")
         with self._lock:
             self._outputs = item
+
+    POWER_MAX_AGE_S = 15.0  # seconds; an older reading is not shown
+
+    def set_power(self, status: str, detail: str) -> None:
+        with self._lock:
+            self._power = (time.monotonic(), status, detail)
 
     def publish(self, out, *, fps: float, ms: float, muted: bool, profile: str, calib_progress: float,
                 trip: dict | None = None, learning: dict | None = None, settings: dict | None = None) -> None:
@@ -163,7 +170,7 @@ class Shared:
     def device(self) -> list[dict]:
         """Device check; "unknown" for anything not measured."""
         with self._lock:
-            snap, published, outputs = self._snap, self._published, self._outputs
+            snap, published, outputs, power = self._snap, self._published, self._outputs, self._power
         if published is None:
             camera = ("unknown", "Chưa có dữ liệu từ camera")
         elif self._camera_stopped:
@@ -174,9 +181,10 @@ class Shared:
             camera = ("warn", f"Xử lý chậm: {snap['fps']} khung hình/giây")
         else:
             camera = ("ok", "Camera đang gửi hình")
+        fresh = power is not None and time.monotonic() - power[0] <= self.POWER_MAX_AGE_S
         rows = [("camera", camera), ("outputs", outputs),
                 ("ir_lamps", ("unknown", "Chưa có kết nối ESP32 để kiểm tra đèn")),
-                ("power", ("unknown", "Chưa đo nguồn và nhiệt độ"))]
+                ("power", power[1:] if power and fresh else ("unknown", "Chưa đo được nguồn và nhiệt độ"))]
         return [{"id": i, "status": s, "detail": d} for i, (s, d) in rows]
 
     def wait(self, after_seq: int, timeout: float = 1.0) -> dict:

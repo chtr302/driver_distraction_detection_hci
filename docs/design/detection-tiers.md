@@ -42,7 +42,7 @@ Purpose: a monitor that cannot see must say so instead of reporting "awake" (Eur
 | Processing speed | fps < 8 over 5 s → DEGRADED | DECIDED (`rules/health.py`) |
 | Image quality | window checks: face ≥ 95%, brightness 40-220, fps ≥ 10 | DECIDED for calibration and collector (`calibration/quality.py`) |
 | Calibrated | tier 1 deltas, L1 and distraction need a calibration | DECIDED (`state_machine.py`) |
-| Power / heat | under-voltage, throttling or ≥ 80 °C → DEGRADED | PROPOSED (spec T3) |
+| Power / heat | under-voltage, throttling or ≥ 80 °C → DEGRADED | PROPOSED (spec T3); shown on the device check page since 2026-12-25 (`io/power.py`), no state change yet |
 | Per-frame trust | face too small, extreme pose (\|yaw\| > TBD), eyes occluded (glasses glare): the frame's tier 2 events are not started on it | PROPOSED, thresholds TBD (measure on NTHU-18 glasses / night sequences) |
 
 When tier 0 says "not trusted", tier 2 does not start new events from that frame; events already running keep

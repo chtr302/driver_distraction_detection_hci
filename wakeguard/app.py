@@ -10,6 +10,7 @@ import numpy as np
 from wakeguard import config as C
 from wakeguard.console import say
 from wakeguard.driver import Driver
+from wakeguard.io import power
 from wakeguard.io.hal import Annunciator, MockDriver
 from wakeguard.monitor import FrameOut, Monitor
 from wakeguard.recorder import Recorder
@@ -122,6 +123,7 @@ class App:
         if not a.no_web:
             from wakeguard.web.server import serve
             serve(self.shared, profiles, a.host, a.port)
+            power.watch(self.shared.set_power)
             say(f"dashboard: http://{'localhost' if a.host == '0.0.0.0' else a.host}:{a.port}/")
         self.cam.start()
         return self.drv

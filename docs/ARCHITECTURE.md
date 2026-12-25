@@ -29,6 +29,7 @@ wakeguard/
   calibration/         Face ID-style gates, driver profiles (week 3)
   learning/bandit.py   Thompson sampling over L1 arms (week 3)
   io/                  patterns.py (one rhythm per layer), hal.py (Annunciator, GpioDriver, MockDriver);
+                       power.py (supply and temperature, shown on the device check page only);
                        esp32.py next
   events/              log.py (writer: one JSONL per trip in logs/, decisions only, no images, trip summary),
                        trips.py (read side: trip list, alerts; appends the driver's reviews)

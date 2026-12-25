@@ -121,6 +121,9 @@ prints per-second lines and writes the JSON; the smoke test runs 3 s on a synthe
 ---
 
 ## T3. Power and thermal health in the runtime
+**Status 2026-12-25:** display only. `wakeguard/io/power.py` shows supply and temperature on the device check page;
+DEGRADED and the shared module with the collector are not done.
+
 **Why.** A sagging supply or a throttled CPU breaks the 12 fps timing that L2/L3 rely on. The collector already
 reads `vcgencmd get_throttled` (`lab/collect/power.py`); the product must too, and must say so (DEGRADED), never
 silently run slow.
