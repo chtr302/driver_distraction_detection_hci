@@ -64,7 +64,9 @@ Rule baseline first, GRU second, same loader and same leave-one-person-out evalu
 ### Training setup (decided 2026-11-20, `python -m lab.training.train_gru`)
 - Data on Kaggle (private dataset `chtrn302/wakeguard-eye-inputs`, packed by `lab/training/pack_kaggle.py`): NTHU (4
   people) + UTA folds 1-4 (48 people, 143 videos; the Kaggle mirror has no fold 5 and one fold-3 video is missing).
-  Own sessions are not uploaded until the subjects' consent covers it.
+  Own sessions were not uploaded for GRU training (consent unconfirmed at the time, too few people). Consent to
+  upload was confirmed later (user, 2026-12-07); own sessions (15 people, 24 sessions) were then used on Kaggle by
+  the teammate's model benchmark (report 3.8), not for GRU training.
 - Two heads on one GRU (`lab/training/gru_model.py`): episode head trained on NTHU frame labels (10 s crops),
   fatigue head trained on UTA video labels as the mean logit over 60 s crops (UTA labels never become frame
   targets). UTA `low_vigilant` is not trained on.
