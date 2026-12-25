@@ -4,10 +4,13 @@ from __future__ import annotations
 
 import threading
 import time
+from pathlib import Path
 
 from wakeguard import config as C
+from wakeguard.console import say
 from wakeguard.io.patterns import CHIMES, CONTINUOUS, Pattern
 
+PI_MODEL = Path("/proc/device-tree/model")  # exists on a Raspberry Pi
 LED_RGB = {"off": (False, False, False), "green": (False, True, False), "blue": (False, False, True),
            "yellow": (True, True, False), "red": (True, False, False), "white": (True, True, True)}
 
@@ -74,12 +77,27 @@ class GpioDriver:
         self.G.cleanup()
 
 
+class MissingDriver(MockDriver):
+    """The Pi's pins could not be opened: the program runs on, but the self-test fails."""
+
+
+def on_pi() -> bool:
+    """Is this a Raspberry Pi?"""
+    try:
+        return "Raspberry Pi" in PI_MODEL.read_text(errors="replace")
+    except OSError:
+        return False
+
+
 def default_driver():
-    """GPIO on the Pi, the mock elsewhere."""
+    """GPIO on the Pi, the mock on other computers."""
     try:
         return GpioDriver()
-    except (ImportError, RuntimeError):
-        return MockDriver()
+    except Exception as e:  # noqa: BLE001
+        if not on_pi():
+            return MockDriver()
+        say(f"LED/buzzer pins not opened: {type(e).__name__}: {e}")
+        return MissingDriver()
 
 
 class Annunciator:
@@ -157,6 +175,8 @@ class Annunciator:
     # --- live ---
     def self_test(self, clock=time.monotonic) -> bool:
         """Shows each LED colour and beeps once. False if the driver raises an error."""
+        if isinstance(self.driver, MissingDriver):
+            return False
         try:
             for color in ("red", "green", "blue", "off"):
                 self.driver.set_led(clock(), color)

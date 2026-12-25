@@ -450,3 +450,25 @@ def test_web_refuses_a_clashing_name_and_a_body_that_is_not_an_object(tmp_path):
     for body in ([1], "x", 5):
         assert c.post("/api/action", json=body).status_code == 400
     assert [x["name"] for x in sh.take_actions()] == ["An Nguyen", "Binh"]
+
+
+# --- outputs that cannot be opened (C14) ------------------------------------------------------------------------------
+@pytest.mark.parametrize("model,error,ok", [
+    ("Raspberry Pi 4 Model B Rev 1.5\0", RuntimeError("no access to GPIO"), False),
+    ("Raspberry Pi 4 Model B Rev 1.5\0", ImportError("No module named RPi"), False),
+    ("Raspberry Pi 4 Model B Rev 1.5\0", PermissionError(13, "/dev/gpiomem"), False),
+    (None, ImportError("No module named RPi"), True)])
+def test_gpio_that_does_not_open_fails_the_self_test_on_a_pi_only(model, error, ok, tmp_path, monkeypatch, capsys):
+    from wakeguard.io import hal
+
+    def refuse(*a, **k):
+        raise error
+    path = tmp_path / "model"
+    if model:
+        path.write_text(model)
+    monkeypatch.setattr(hal, "PI_MODEL", path)
+    monkeypatch.setattr(hal, "GpioDriver", refuse)
+    a = Annunciator()
+    assert a.self_test() is ok
+    a.update(1.0, Command("sleep", "red", "sleep", mutable=False))  # the program can go on and show the fault
+    assert (str(error) in capsys.readouterr().out) is not ok
