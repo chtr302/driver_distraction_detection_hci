@@ -167,3 +167,4 @@ dialog.confirm p { margin: 0 0 16px; }
 .cam.wait img { visibility: hidden; }
 .cam-wait { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); font-size: 13px; }
 .cam:not(.wait) .cam-wait { display: none; }
+#dlg-text { white-space: pre-line; }  /* the calibration text has paragraphs */

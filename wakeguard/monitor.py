@@ -57,6 +57,8 @@ class Rules:
         self.yawn = Yawn()
         self.health = Health()
         self.arbiter = Arbiter()
+        self._seated: float | None = None  # when the driver sat down without starting a trip
+        self._reminded = False
 
     def set_baseline(self, base13: np.ndarray) -> None:
         """Gives the rules this driver's normal eyes and head pose."""
@@ -69,6 +71,23 @@ class Rules:
         self.distraction = Distraction(self.distraction.need_s)
         self.yawn = Yawn(self.yawn.need)
         self.arbiter.acknowledge_l1()
+
+    def fresh(self) -> None:
+        """Nothing seen before counts any more (a trip starts or ends)."""
+        self.new_driver()
+        self.closure, self.micro, self.health = ClosureTracker(), Microsleep(), Health()
+        self._seated, self._reminded = None, False
+
+    def _remind_start(self, t: float, face: bool) -> bool:
+        """True once when somebody has sat there for START_REMIND_S; again only after the seat was empty."""
+        if self.sm.state != State.STANDBY or self.health.no_face:
+            self._seated, self._reminded = None, False
+        elif face and self._seated is None:
+            self._seated = t
+        if self._reminded or self._seated is None or t - self._seated < C.START_REMIND_S:
+            return False
+        self._reminded = True
+        return True
 
     def step(self, t: float, raw13: np.ndarray | None, ema: float | None, muted: bool = False,
              jaw: float | None = None) -> FrameOut:
@@ -116,6 +135,9 @@ class Rules:
             distracted=distracted, l1_onset=l1_onset, no_face_onset="no_face" in h,
             no_face=self.health.no_face, slow=self.health.slow, muted=muted, yawn_onset=yawn_onset,
             outputs_broken=self.sm.outputs_broken)
+        if self._remind_start(t, face):
+            out.command.chime = "notice"
+            ev.append("start_reminder")
         out.command.events = list(ev)
         return out
 
@@ -135,14 +157,33 @@ class Monitor:
         self._calib_start: float | None = None
         self._open_eyes: tuple[np.ndarray, np.ndarray] | None = None  # (blink, EAR)
         self._reset_look()
+        self._l3_held = False  # L3 sounding while the camera is dead
         self.size = (C.FRAME_WIDTH, C.FRAME_HEIGHT)
 
     # --- life cycle ---
-    def start(self, t: float, self_test_ok: bool = True, reason: str = "", outputs_ok: bool = True) -> None:
-        """Enters calibration, or fault if the self-test failed."""
+    def start(self, t: float, self_test_ok: bool = True, reason: str = "", outputs_ok: bool = True,
+              wait: bool = False) -> None:
+        """Enters calibration (wait: stands by for a trip), or fault if the self-test failed."""
         self.sm.go(t, State.SELF_TEST, "boot")
-        self.sm.self_test_done(t, self_test_ok, reason, outputs_ok)
+        self.sm.self_test_done(t, self_test_ok, reason, outputs_ok, wait)
         self._calib, self._calib_start = [], None
+
+    def begin_trip(self, t: float) -> bool:
+        """The driver starts a trip: calibration, then monitoring. False if not possible now."""
+        if not self.sm.begin_trip(t):
+            return False
+        self.rules.fresh()
+        self._forget()
+        return True
+
+    def end_trip(self, t: float) -> bool:
+        """Stops monitoring. Refused while L2/L3 sounds: no button may silence it."""
+        if self._l3_held if self.sm.state == State.FAULT else self.rules.micro.level > 0:
+            return False
+        self.sm.end_trip(t)
+        self.rules.fresh()
+        self._forget()
+        return True
 
     def _reset_look(self) -> None:
         self._look_retries, self._calib_hint, self.closure_weak = 0, "", False
@@ -152,6 +193,10 @@ class Monitor:
         if new_driver:
             self.rules.new_driver()
         self.sm.recalibrate(t)
+        self._forget()
+
+    def _forget(self) -> None:
+        """Drops the calibration and the GRU memory."""
         self._reset_look()
         self._calib, self._calib_start, self.stream, self.base, self._open_eyes = [], None, None, None, None
         self.alarm.reset()
@@ -180,7 +225,7 @@ class Monitor:
     def stalled(self, t: float, blind_s: float) -> Command:
         """Command while the camera is silent: L3 keeps sounding for L3_STALL_HOLD_S, then fault."""
         self.sm.camera_stall(t)
-        hold = self.rules.micro.level == 3 and blind_s < C.L3_STALL_HOLD_S
+        hold = self._l3_held = self.rules.micro.level == 3 and blind_s < C.L3_STALL_HOLD_S
         return self.rules.arbiter.step(t, self.sm.state, l2l3_level=3 if hold else 0,
                                        unresponsive=hold and self.rules.micro.unresponsive,
                                        outputs_broken=self.sm.outputs_broken)

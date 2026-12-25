@@ -37,7 +37,8 @@ pip install -r deploy/requirements-pi.txt
 python -m wakeguard.app                     # webcam
 python -m wakeguard.app --video clip.mp4    # a recording instead of the camera
 ```
-Open http://localhost:5051/. The first 30 s are the calibration: look at the road, eyes open.
+Open http://localhost:5051/. Press "Bắt đầu chuyến"; the first 30 s are the calibration: look at the road, eyes open.
+Nothing is monitored before that. `--start-trip` skips the button; `--no-web` always does.
 
 ## Run on the Raspberry Pi
 Raspberry Pi OS with `rpicam-apps`, OV5647 camera, LED and buzzer wired as in `docs/design/hardware.md`.

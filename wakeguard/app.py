@@ -53,6 +53,8 @@ def parse_args() -> argparse.Namespace:
                     help="clockwise rotation applied to every frame, for a camera mounted sideways or upside down "
                          "(the models expect an upright face)")
     ap.add_argument("--seconds", type=float, default=0, help="stop after this many seconds (0 = until Ctrl+C)")
+    ap.add_argument("--start-trip", action="store_true",
+                    help="monitor at once, without waiting for the button (always so with --no-web)")
     ap.add_argument("--show", action="store_true", help="preview window (dev only)")
     ap.add_argument("--mute", action="store_true", help="start muted (L2/L3 and distraction still sound)")
     ap.add_argument("--profile", default=C.DEFAULT_PROFILE, help="driver profile name")
@@ -136,9 +138,11 @@ class App:
         io_ok = self.out.self_test(clock=self.now)
         reason = "no camera frame in 3 s" if first is None else "" if io_ok else "LED/buzzer driver"
         self.shared.set_outputs(io_ok, simulated=isinstance(self.out.driver, MockDriver))
-        self.mon.start(self.now(), self_test_ok=not reason, reason=reason, outputs_ok=io_ok)
+        wait = not (self.a.start_trip or self.a.no_web)  # without the web page there is no start button
+        self.mon.start(self.now(), self_test_ok=not reason, reason=reason, outputs_ok=io_ok, wait=wait)
         say(f"self-test {'passed' if not reason else 'FAILED: ' + reason} (outputs: {type(self.out.driver).__name__}); "
-            f"calibrating: look ahead, stay awake for {C.CALIB_S:.0f} s")
+            + ("ready, waiting for the start of a trip" if wait else
+               f"calibrating: look ahead, stay awake for {C.CALIB_S:.0f} s"))
 
     # --- every turn of the loop ---
     def apply_actions(self, t: float, drv: Driver) -> None:
@@ -225,7 +229,8 @@ class App:
         fps, typical_ms = self.mon.rules.health.fps, float(np.median(self.times[-24:]))
         self.shared.publish(o, fps=fps, ms=typical_ms, muted=drv.muted, profile=drv.profile["name"],
                             calib_progress=self.mon.calibration_progress, trip=drv.trip_status(t),
-                            learning=drv.learning_status(), settings=drv.rules_settings())
+                            learning=drv.learning_status(), settings=drv.rules_settings(),
+                            new_driver=drv.is_new)
         if t - self.last_print >= 1.0 or o.onsets:
             say(status_line(o, fps, typical_ms))
             self.last_print = t

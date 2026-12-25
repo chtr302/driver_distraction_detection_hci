@@ -3,11 +3,11 @@
    ~4 status updates per second do not swallow taps or typing. */
 'use strict';
 
-const KIND = { ok: 'An toàn', calibrating: 'Đang hiệu chuẩn', drowsy: 'Buồn ngủ', yawn: 'Ngáp nhiều', distracted: 'Không nhìn đường',
+const KIND = { ok: 'An toàn', standby: 'Chưa giám sát', calibrating: 'Đang hiệu chuẩn', drowsy: 'Buồn ngủ', yawn: 'Ngáp nhiều', distracted: 'Không nhìn đường',
   microsleep: 'Ngủ gật!', sleep: 'Ngủ gật! Dừng xe', no_face: 'Không thấy mặt', degraded: 'Giám sát kém', fault: 'Lỗi hệ thống' };
-const LEVEL = { ok: '', calibrating: 'lv-info', drowsy: 'lv-warn', yawn: 'lv-warn', distracted: 'lv-warn', microsleep: 'lv-bad',
+const LEVEL = { ok: '', standby: 'lv-info', calibrating: 'lv-info', drowsy: 'lv-warn', yawn: 'lv-warn', distracted: 'lv-warn', microsleep: 'lv-bad',
   sleep: 'lv-bad', no_face: 'lv-info', degraded: 'lv-info', fault: 'lv-fault' };
-const STATE_VI = { BOOT: 'Đang khởi động', SELF_TEST: 'Đang tự kiểm tra', CALIBRATING: 'Đang chuẩn bị',
+const STATE_VI = { BOOT: 'Đang khởi động', SELF_TEST: 'Đang tự kiểm tra', STANDBY: 'Sẵn sàng', CALIBRATING: 'Đang chuẩn bị',
   MONITORING: 'Đang giám sát', DEGRADED: 'Giám sát kém', FAULT: 'Không giám sát được' };
 const ALERT = { L1: ['lv1', 'Buồn ngủ'], L2: ['lv2', 'Ngủ gật'], L3: ['lv2', 'Ngủ gật kéo dài'], yawn: ['lv1', 'Ngáp nhiều'],
   distraction: ['lv1', 'Không nhìn đường'] };
@@ -94,6 +94,16 @@ function ask(title, text, ok, run) {
   $('dlg').showModal();
 }
 $('dlg-no').onclick = () => $('dlg').close();
+
+const CALIB_WHAT = `Hiệu chuẩn là một tính năng giúp hệ thống quan sát bạn trong 30 giây khi bạn đang tỉnh táo. Tính năng này sẽ hỗ trợ hệ thống đưa ra các cảnh báo chính xác nhất cho bạn trong thời gian bạn bắt đầu di chuyển.
+
+Trong 30 giây đó:
+• Xe đang đỗ, bạn ngồi đúng tư thế lái
+• Tập trung nhìn thẳng ra đường, không quan sát xung quanh hay làm các thao tác mất tập trung
+• Đang tỉnh táo, chớp mắt bình thường
+
+Hình ảnh của bạn sẽ không được lưu.`;
+const explainCalib = run => ask('Hiệu chuẩn là gì?', CALIB_WHAT, 'Bắt đầu hiệu chuẩn', run);  // new drivers only
 
 /* ---------- theme: follow the OS; optionally force dark at night so the screen does not dazzle ---------- */
 const nightDark = () => store('wg-night') !== '0';
@@ -207,7 +217,8 @@ const views = {
       const s = app.s || {}, live = app.online !== false && !!app.s;
       const cal = s.state === 'CALIBRATING', urgent = s.kind === 'microsleep' || s.kind === 'sleep';
       let label = STATE_VI[s.state] || '', kind = KIND[s.kind] || 'Đang khởi động', level = LEVEL[s.kind] ?? 'lv-info', msg = '';
-      if (s.kind && s.kind !== 'ok') msg = s.message || '';
+      if (s.kind === 'standby') msg = 'Ngồi vào ghế lái, nhìn thẳng ra đường rồi bấm Bắt đầu chuyến.';
+      else if (s.kind && s.kind !== 'ok') msg = s.message || '';
       if (!live) { label = 'Không có dữ liệu mới'; kind = app.online === false ? 'Mất kết nối' : 'Đang kết nối'; level = 'lv-info'; msg = ''; }
       const who = [s.profile ? 'Tài xế: ' + esc(s.profile) : '', s.trip_id ? duration(s.trip_elapsed_s) : ''].filter(Boolean).join(' · ');
       const pct = Math.round((s.calib_progress || 0) * 100);
@@ -221,13 +232,13 @@ const views = {
       set('stats', `<div class="stat"><b>${c ? c.L1 : '–'}</b><span>cảnh báo buồn ngủ</span></div><div class="stat"><b>${c ? c.L2 + c.L3 : '–'}</b><span>ngủ gật</span></div>
         <div class="stat"><b>${yawns}</b><span>lần ngáp, 10 phút gần nhất</span></div><div class="stat"><b>${c ? (c.distraction || 0) : '–'}</b><span>lần không nhìn đường</span></div>`);
       const off = live ? '' : 'disabled';
-      const main = !s.trip_id && live && s.state !== 'CALIBRATING'
-        ? '<button type="button" class="btn" data-act="recal">Hiệu chuẩn để bắt đầu chuyến</button>'
-        : `<button type="button" class="btn" data-act="end" ${s.trip_id && live ? '' : 'disabled'}>Kết thúc chuyến</button>`;
+      const main = !live || s.trip_id || ['CALIBRATING', 'MONITORING', 'DEGRADED'].includes(s.state)
+        ? `<button type="button" class="btn" data-act="end" ${live && !urgent ? '' : 'disabled'}>${s.trip_id || !cal ? 'Kết thúc chuyến' : 'Hủy bắt đầu chuyến'}</button>`
+        : `<button type="button" class="btn" data-act="start" ${s.state === 'STANDBY' ? '' : 'disabled'}>Bắt đầu chuyến</button>`;
       set('home-actions', `${main}<button type="button" class="btn ghost ${s.muted ? 'on' : ''}" data-act="mute" ${off}>${s.muted ? 'Bật lại tiếng cảnh báo nhẹ' : 'Tắt tiếng cảnh báo nhẹ'}</button>`);
       const t = s.trip_id && app.details[s.trip_id];
       const rows = t && t.alerts.length ? alertRows(t)
-        : `<p class="muted">${s.trip_id ? 'Chưa có cảnh báo nào.' : cal || !app.s ? 'Chuyến bắt đầu sau khi hiệu chuẩn xong.' : 'Chưa có chuyến đang chạy.'}</p>`;
+        : `<p class="muted">${s.trip_id ? 'Chưa có cảnh báo nào.' : cal ? 'Đang hiệu chuẩn. Cảnh báo được ghi lại sau khi xong.' : 'Chưa có chuyến đang chạy.'}</p>`;
       set('home-alerts', `<div class="card"><h2>Cảnh báo trong chuyến</h2>${rows}</div>`);
       if (wide.matches) drawChart();
     },
@@ -240,7 +251,7 @@ const views = {
     update() {
       const list = app.trips, sel = app.route[0] === 'trip' ? app.route[1] : list && list[0] && list[0].trip_id;
       if (!list) { set('trip-list', '<p class="muted">Đang tải…</p>'); return; }
-      if (!list.length) { set('trip-list', '<p class="muted">Chưa có chuyến nào. Chuyến đầu tiên bắt đầu sau khi hiệu chuẩn xong.</p>'); set('trip-pane', ''); return; }
+      if (!list.length) { set('trip-list', '<p class="muted">Chưa có chuyến nào. Bấm Bắt đầu chuyến ở Trang chủ.</p>'); set('trip-pane', ''); return; }
       const rows = list.map(t => `<a class="trip ${wide.matches && t.trip_id === sel ? 'on' : ''}" href="#/trip/${encodeURIComponent(t.trip_id)}">
         <div>${when(t.start)}<small>${esc(t.driver || 'Không rõ tài xế')} · ${duration(t.duration_s)}${t.open ? ' · đang chạy' : ''}</small></div>
         <div class="counts"><span class="chiplv lv1" title="buồn ngủ">${t.counts.L1}</span><span class="chiplv lv2" title="ngủ gật">${t.counts.L2 + t.counts.L3}</span></div></a>`).join('');
@@ -271,7 +282,8 @@ const views = {
         set('calib', `<p class="instruction center">${done ? 'Đã hiệu chuẩn. Thiết bị đang giám sát.' : esc(s.message || STATE_VI[s.state] || '')}</p>
           ${done ? '<div class="ring" style="--p:100"><div>✓</div></div>' : ''}
           <a class="btn" style="text-align:center;text-decoration:none" href="#/home">Về trang chủ</a>
-          <button type="button" class="btn ghost" data-act="recal">Hiệu chuẩn lại</button>`);
+          ${s.state === 'STANDBY' ? '<button type="button" class="btn" data-act="start">Bắt đầu chuyến</button>'
+            : '<button type="button" class="btn ghost" data-act="recal">Hiệu chuẩn lại</button>'}`);
         return;
       }
       if (s.calib_hint && !app.calibHinted) hideCalibCam(true); // "do not look at the screen": the picture invites it
@@ -289,15 +301,16 @@ const views = {
     tab: 'drivers', title: () => 'Tài xế',
     enter: () => loadProfiles(),
     build: () => `<div class="content narrow" style="padding:0">
-      <div class="card"><h2>Hồ sơ tài xế</h2><p class="muted" style="margin-bottom:8px">Mỗi người một hồ sơ. Đổi tài xế sẽ kết thúc chuyến và hiệu chuẩn lại.</p><div id="drivers"></div></div>
+      <div class="card"><h2>Hồ sơ tài xế</h2><p class="muted" style="margin-bottom:8px">Mỗi người một hồ sơ. Đổi tài xế khi đang chạy sẽ mở chuyến mới và hiệu chuẩn lại.</p><div id="drivers"></div></div>
       <form class="card" id="new-form"><h2>Tài xế mới</h2><div class="newrow"><input type="text" id="new-name" maxlength="32" placeholder="Tên tài xế" aria-label="Tên tài xế mới" autocomplete="off"><button class="btn ghost" type="submit">Tạo và chọn</button></div></form>
-      <button type="button" class="btn" data-act="recal">Hiệu chuẩn lại</button>
+      <button type="button" class="btn" data-act="recal" id="drivers-recal">Hiệu chuẩn lại</button>
       <div id="learning"></div></div>`,
     update() {
       const active = app.s && app.s.profile, list = app.profiles;
       set('drivers', !list ? '<p class="muted">Đang tải…</p>' : list.map(n => `<div class="row"><span>${esc(n)}</span>${n === active
         ? '<span class="pill on">Đang lái</span>'
         : `<button type="button" class="btn ghost inline" data-act="driver" data-name="${esc(n)}">Chọn</button>`}</div>`).join('') || '<p class="muted">Chưa có hồ sơ.</p>');
+      $('drivers-recal').hidden = !app.s || app.s.state === 'STANDBY';  // a trip starts with a calibration anyway
       set('learning', learningCard());
     },
   },
@@ -397,8 +410,12 @@ document.addEventListener('click', e => {
   else if (act === 'edit') { app.editing[b.dataset.key] = true; render(); }
   else if (act === 'recal') recalibrate();
   else if (act === 'mute') action(s.muted ? 'unmute' : 'mute').then(ok => ok && toast(s.muted ? 'Đã bật tiếng' : 'Đã tắt tiếng cảnh báo nhẹ. Ngủ gật vẫn kêu.'));
-  else if (act === 'end') ask('Kết thúc chuyến?', 'Chuyến mới chỉ bắt đầu sau lần hiệu chuẩn tiếp theo. Cảnh báo ngủ gật vẫn hoạt động.', 'Kết thúc',
-    async () => { if (await post('api/trip/end')) toast('Đã kết thúc chuyến. Xem lại trong Lịch sử.'); });
+  else if (act === 'start') {
+    const go = async () => { if (await action('start_trip')) location.hash = '#/calib'; };
+    if (s.new_driver) explainCalib(go); else go();
+  }
+  else if (act === 'end') ask(s.trip_id ? 'Kết thúc chuyến?' : 'Dừng giám sát?', 'Thiết bị sẽ ngừng giám sát: không còn cảnh báo nào, kể cả ngủ gật. Chỉ làm khi xe đã dừng.', s.trip_id ? 'Kết thúc' : 'Dừng',
+    async () => { if (await post('api/trip/end')) toast('Đã gửi lệnh kết thúc chuyến.'); });
   else if (act === 'driver') chooseDriver(b.dataset.name);
   else if (act === 'night') { store('wg-night', nightDark() ? '0' : '1'); applyTheme(); render(); }
   else if (act === 'cam-home') { store('wg-cam-home', camHome() ? '0' : '1'); render(); }
@@ -417,11 +434,14 @@ document.addEventListener('click', e => {
   }
 });
 function chooseDriver(name, done) {
-  ask(`Đổi sang tài xế ${name}?`, 'Chuyến đang chạy sẽ kết thúc và thiết bị hiệu chuẩn lại. Chỉ làm khi đang tỉnh táo.', 'Đổi tài xế', async () => {
+  const idle = app.s && app.s.state === 'STANDBY';
+  const isNew = !idle && app.profiles && !app.profiles.includes(name);  // calibration follows at once
+  ask(`Đổi sang tài xế ${name}?`, idle ? 'Chuyến tiếp theo sẽ dùng hồ sơ này.' : 'Chuyến đang chạy sẽ kết thúc và thiết bị hiệu chuẩn lại. Chỉ làm khi đang tỉnh táo.', 'Đổi tài xế', () => isNew ? explainCalib(change) : change());
+  async function change() {
     if (!await action('select_profile', { name })) return;
     if (done) done();
-    setTimeout(() => { loadProfiles(); location.hash = '#/calib'; }, 600);
-  });
+    setTimeout(() => { loadProfiles(); location.hash = idle ? '#/home' : '#/calib'; }, 600);
+  }
 }
 document.addEventListener('submit', e => {
   if (e.target.id !== 'new-form') return;

@@ -256,7 +256,11 @@ Tokens and components: `wakeguard/web/static/ui.css` only (ivory, soft blue, sys
 - Driver profiles: `profiles/<name>.json` (`wakeguard/web/state.Profiles`).
 
 ### Decisions (proposed 2026-11-28; adopted as defaults 2026-12-04 when the team lead asked to build; can be overridden)
-- D1. A trip **starts automatically** when the system reaches MONITORING after calibration, and **ends** on the
+- D1 (replaced 2026-12-25 by the team lead). **A trip = monitoring.** At power-on the device loads the models, tests
+  itself and stands by (blue LED, no alerts). "Bắt đầu chuyến" starts calibration, with L2/L3 on, then monitoring;
+  "Kết thúc chuyến" stops all alerts, and is refused while L2/L3 sounds. `--start-trip` / `--no-web` skip the wait.
+  A driver who never finished a calibration first gets a dialog that explains it; others go straight to it.
+  Before that: a trip **started automatically** when the system reaches MONITORING after calibration, and **ends** on the
   "Kết thúc chuyến" button, on app shutdown, or when the driver changes. A new trip starts at the next calibration.
 - D2. The old dashboard page is replaced by the new app at `/` (no legacy page kept).
 - D3. Reviews ("Đúng / Sai" per alert) can be given during the trip and after it; the latest answer wins.

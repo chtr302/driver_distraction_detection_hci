@@ -14,7 +14,7 @@ from wakeguard import config as C
 from wakeguard.events import trips
 
 # action -> extra fields it may carry
-ACTIONS = {"mute": set(), "unmute": set(), "acknowledge": set(), "recalibrate": set(), "end_trip": set(),
+ACTIONS = {"mute": set(), "unmute": set(), "acknowledge": set(), "recalibrate": set(), "start_trip": set(), "end_trip": set(),
            "feedback": {"value"}, "select_profile": {"name"}, "review": {"trip_id", "alert_id", "value"},
            "set_rules": {"distraction_alert", "distraction_s", "yawn_count"}}
 FEEDBACK = {"useful", "false_alarm"}
@@ -62,7 +62,8 @@ class Shared:
             self._power = (time.monotonic(), status, detail)
 
     def publish(self, out, *, fps: float, ms: float, muted: bool, profile: str, calib_progress: float,
-                trip: dict | None = None, learning: dict | None = None, settings: dict | None = None) -> None:
+                trip: dict | None = None, learning: dict | None = None, settings: dict | None = None,
+                new_driver: bool = False) -> None:
         """The camera loop stores the status of this frame."""
         self._camera_stopped = False
         c = out.command
@@ -79,7 +80,7 @@ class Shared:
                 "l1_share": round(out.l1_share, 3), "l1_threshold": out.l1_threshold,
                 "distracted": out.distracted, "yawns": getattr(out, "yawns", 0), "settings": settings,
                 "fps": round(fps, 1), "ms": round(ms, 1), "muted": muted,
-                "profile": profile, "calib_progress": round(calib_progress, 3),
+                "profile": profile, "new_driver": new_driver, "calib_progress": round(calib_progress, 3),
                 "calib_hint": out.calib_hint, "closure_weak": out.closure_weak,
                 "calib_gates": getattr(out, "calib_gates", None),
                 "calib_failed_reason": getattr(out, "calib_failed_reason", None), **self._trip_fields(trip),

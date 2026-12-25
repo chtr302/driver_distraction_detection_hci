@@ -43,6 +43,11 @@ class Driver:
         self._load_rules()
         self.last_alert: dict | None = None
 
+    @property
+    def is_new(self) -> bool:
+        """Never calibrated: the app explains calibration first."""
+        return not self.profile.get("last_calibrated")
+
     def _save_profile(self) -> None:
         """Saves the profile; a write error is reported, not raised."""
         if self._unsaved:
@@ -249,6 +254,13 @@ class Driver:
                     self._review(t, act["trip_id"], act["alert_id"], act["value"])
                 except (OSError, ValueError, KeyError, TypeError, IndexError) as e:
                     say(f"learning update failed: {e}")
+            return
+        if a == "start_trip":  # the log opens once calibrated, see note_frame
+            if not self.mon.begin_trip(t):
+                say("trip not started: a trip is running or the device has a fault")
+            return
+        if a == "end_trip" and not self.mon.end_trip(t):
+            say("trip not ended: L2/L3 is sounding")
             return
         driver_before = self.profile["name"]
         if a == "mute":

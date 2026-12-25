@@ -80,6 +80,7 @@ YAWN_REFRACTORY_S = 600.0  # quiet time after an alert
 YAWN_DISPLAY_S = 30.0      # the message stays this long
 
 # --- Faults: when the system cannot watch the driver ---
+START_REMIND_S = 60.0        # a driver in the seat this long without starting a trip: one beep
 NO_FACE_S = 10.0              # tell the driver within 10 s (Euro NCAP)
 NO_FACE_BEEP_EVERY_S = 300.0  # beep at most this often
 CAMERA_STALL_S = 2.0          # no frame this long = fault

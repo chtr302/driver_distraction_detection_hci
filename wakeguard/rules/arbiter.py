@@ -1,6 +1,6 @@
 """Picks one command per frame, so two alerts never fight over the LED and buzzer.
 
-Priority: L3 > L2 > fault > distraction > no face > L1 > yawn > degraded > calibrating > ok."""
+Priority: L3 > L2 > fault > standby > distraction > no face > L1 > yawn > degraded > calibrating > ok."""
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -65,6 +65,8 @@ class Arbiter:
             msg = ("Lỗi đèn hoặc còi: hệ thống KHÔNG cảnh báo được, hãy khởi động lại" if outputs_broken
                    else "Lỗi camera: hệ thống KHÔNG giám sát được")
             return Command("fault", "white", chime=chime, message=msg)
+        if state == State.STANDBY:
+            return Command("standby", "blue", message="Chưa giám sát. Bấm “Bắt đầu chuyến” khi đã ngồi vào ghế lái")
         if distracted:
             return Command("distracted", "yellow", "distraction", message="Nhìn về phía đường", mutable=False)
         if no_face:

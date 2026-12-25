@@ -14,7 +14,7 @@ from wakeguard.vision.features import EAR_POINTS
 
 SIZE = (480, 360)
 QUALITY = 80
-LABEL = {"ok": "OK", "calibrating": "CALIBRATING", "drowsy": "L1 DROWSY", "microsleep": "L2 MICROSLEEP",
+LABEL = {"ok": "OK", "standby": "STANDBY", "calibrating": "CALIBRATING", "drowsy": "L1 DROWSY", "microsleep": "L2 MICROSLEEP",
          "sleep": "L3 SLEEP", "no_face": "NO FACE", "distracted": "DISTRACTED", "fault": "FAULT",
          "degraded": "DEGRADED"}
 BAR = {"green": (0, 150, 0), "yellow": (0, 190, 240), "red": (0, 0, 220), "blue": (200, 110, 30),
