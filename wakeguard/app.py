@@ -37,6 +37,15 @@ from wakeguard.vision.face_onnx import FaceOnnx
 from wakeguard.web import preview
 from wakeguard.vision.features import face_inputs
 
+
+def say(text: str) -> None:
+    """Status line for a person or the service log. A full disk behind stdout must never stop the monitor."""
+    try:
+        print(text, flush=True)
+    except OSError:
+        pass
+
+
 def rotate_frame(rgb: np.ndarray, degrees: int) -> np.ndarray:
     """Clockwise rotation by a multiple of 90 degrees (np.rot90 turns counter-clockwise, hence the minus)."""
     return rgb if degrees % 360 == 0 else np.ascontiguousarray(np.rot90(rgb, k=-(degrees // 90)))
@@ -65,10 +74,24 @@ class Driver:
         self.log: EventLog | None = None  # open only while a trip runs
         self._trip_t0 = 0.0
         self.muted = muted
-        self.profile = profiles.load(name)
-        profiles.save(self.profile)
+        self._unsaved = False  # True: this profile lives in memory only
+        try:
+            self.profile = profiles.load(name)
+        except (OSError, ValueError) as e:  # storage trouble or a name clash must not keep the monitor from starting
+            say(f"profile {name!r} not loaded ({e}): a temporary one is used, nothing learned in it is kept")
+            self.profile, self._unsaved = profiles._new(name), True  # never written: the file may be someone else's
+        self._save_profile()
         self._load_bandit()
         self.last_alert: dict | None = None  # most recent alert command, for feedback context (RL input)
+
+    def _save_profile(self) -> None:
+        """The current driver's profile. A disk that refuses the write costs the learning, never the monitoring."""
+        if self._unsaved:
+            return
+        try:
+            self.profiles.save(self.profile)
+        except OSError as e:
+            say(f"profile not saved: {e}")
 
     # --- learning (RL): chooses among DEFAULT_ARMS only; L2/L3, mute and arbiter rules are out of its reach -----
     def _load_bandit(self) -> None:
@@ -91,9 +114,11 @@ class Driver:
             b.revert(revert)
         b.update(rewards)
         prof["bandit"] = b.to_dict()
-        self.profiles.save(prof)
         if current:
+            self._save_profile()
             self._refresh_probs()
+        else:
+            self.profiles.save(prof)
         return {"arms": rewards, **({"reverted": revert} if revert else {}), "posterior": prof["bandit"]["arms"]}
 
     def _review_update(self, path, driver: str, alert_id: int, value: str, onsets, t_alert: float) -> dict | None:
@@ -108,6 +133,8 @@ class Driver:
         """A saved review of an L1 alert. During its trip it waits until RL_WINDOW_S after the alert (arms may
         still fire); after the trip it counts at once, without an EMA check."""
         path = trips.trip_path(C.LOG_DIR, trip_id)
+        if path is None:
+            return
         records = trips._records(path)
         onsets, alerts = rl.parse_log(records)
         t_alert, level = alerts[alert_id]
@@ -125,6 +152,8 @@ class Driver:
                                    ensure_ascii=False) + "\n")
 
     def _mature(self, t: float, everything: bool = False) -> None:
+        if self.log is None:
+            return
         for alert_id, (t_alert, value) in list(self._pending.items()):
             if everything or t >= t_alert + C.RL_WINDOW_S:
                 del self._pending[alert_id]
@@ -133,6 +162,8 @@ class Driver:
                     self.log.record(t, "rl_update", **info)
 
     def _learn_frame(self, o: FrameOut) -> None:
+        if self.log is None:
+            return
         self._onsets += [(o.t, e) for e in o.onsets if e.startswith("L1:")]
         if self.mon.rules.micro.level == 0:
             self._closure_counted = False
@@ -148,7 +179,7 @@ class Driver:
         try:
             self._mature(self._now, everything=True)
         except (OSError, ValueError, KeyError, TypeError) as e:  # learning must never stop the monitor
-            print(f"learning update failed: {e}", flush=True)
+            say(f"learning update failed: {e}")
         self._pending.clear()
 
     # --- trips ------------------------------------------------------------------------------------------------
@@ -161,18 +192,18 @@ class Driver:
         self._trip_t0 = t
         if C.RL_ENABLED:
             self.log.record(t, "rl_choice", arm=arm, probs=self.probs)
-            print(f"learning: arm {arm}, selection probabilities {self.probs}", flush=True)
+            say(f"learning: arm {arm}, selection probabilities {self.probs}")
         if self.muted:
             self.log.user(t, "mute", profile=self.profile["name"])
         self.profile["trips"] = int(self.profile.get("trips", 0)) + 1
-        print(f"trip started: {self.log.path}", flush=True)
+        say(f"trip started: {self.log.path}")
 
     def end_trip(self) -> None:
         if self.log is None:
             return
         self._flush_reviews()
         summary = self.log.close()
-        print(f"trip ended: {self.log.path}  summary: {summary}", flush=True)
+        say(f"trip ended: {self.log.path}  summary: {summary}")
         self.log = None
 
     def trip_status(self, t: float) -> dict | None:
@@ -195,14 +226,14 @@ class Driver:
                 self.start_trip(o.t)
             self.profile["last_baseline"] = [round(float(v), 5) for v in self.mon.base]
             self.profile["last_calibrated"] = time.strftime("%Y-%m-%dT%H:%M:%S")
-            self.profiles.save(self.profile)
+            self._save_profile()
         if self.log is not None:
             self.log.frame(o, ms)
             if C.RL_ENABLED:
                 try:
                     self._learn_frame(o)
                 except (OSError, ValueError, KeyError, TypeError) as e:  # learning must never stop the monitor
-                    print(f"learning update failed: {e}", flush=True)
+                    say(f"learning update failed: {e}")
 
     def apply(self, t: float, act: dict) -> None:
         a = act["action"]
@@ -210,13 +241,13 @@ class Driver:
             try:
                 trips.append_review(C.LOG_DIR, act["trip_id"], act["alert_id"], act["value"])
             except (OSError, ValueError) as e:  # a failed review must never stop the monitor
-                print(f"review not saved: {e}", flush=True)
+                say(f"review not saved: {e}")
                 return
             if C.RL_ENABLED:
                 try:
                     self._review(t, act["trip_id"], act["alert_id"], act["value"])
                 except (OSError, ValueError, KeyError, TypeError, IndexError) as e:
-                    print(f"learning update failed: {e}", flush=True)
+                    say(f"learning update failed: {e}")
             return
         driver_before = self.profile["name"]
         if a == "mute":
@@ -229,12 +260,14 @@ class Driver:
             self.mon.recalibrate(t)
         elif a == "select_profile":
             new = self.profiles.load(act["name"])  # may refuse (name clash): then nothing below has happened
-            self.profiles.save(new)
-            if act["name"] != driver_before:
+            changed = act["name"] != driver_before
+            if changed:
                 self._flush_reviews()  # they belong to the driver of this trip
-            self.profile = new
+                self.last_alert = None
+            self.profile, self._unsaved = new, False
+            self._save_profile()
             self._load_bandit()
-            self.mon.recalibrate(t)  # a new driver needs their own baseline and offset
+            self.mon.recalibrate(t, new_driver=changed)  # a new driver needs their own baseline and offset
         info = {k: v for k, v in act.items() if k != "action"}
         if a == "feedback":
             o = self.mon.rules
@@ -281,6 +314,8 @@ def main() -> None:
     def stop(*_):  # systemd stops the service with SIGTERM: end the trip as on Ctrl+C
         raise KeyboardInterrupt
     signal.signal(signal.SIGTERM, stop)  # before the outputs start: from then on, every exit goes through finally
+    if signal.getsignal(signal.SIGHUP) != signal.SIG_IGN:  # a closed SSH session; under nohup it stays ignored
+        signal.signal(signal.SIGHUP, stop)
     out = Annunciator()
     out.start(clock=now)
     drv: Driver | None = None
@@ -292,17 +327,17 @@ def main() -> None:
         if a.record:
             from wakeguard.recorder import Recorder
             rec = Recorder(a.record, fps=C.FPS)
-            print(f"recording to {rec.path} (test/demo only)", flush=True)
+            say(f"recording to {rec.path} (test/demo only)")
         if a.record_raw:
             from wakeguard.recorder import Recorder
             raw = Recorder(a.record_raw, fps=C.FPS, overlay=False, quality=90, backlog=6)
-            print(f"recording raw frames to {raw.path} (test/dev only)", flush=True)
+            say(f"recording raw frames to {raw.path} (test/dev only)")
         drv = Driver(mon, profiles, a.profile, a.mute, source=a.video or a.backend)
 
         if not a.no_web:
             from wakeguard.web.server import serve
             serve(shared, profiles, a.host, a.port)
-            print(f"dashboard: http://{'localhost' if a.host == '0.0.0.0' else a.host}:{a.port}/", flush=True)
+            say(f"dashboard: http://{'localhost' if a.host == '0.0.0.0' else a.host}:{a.port}/")
 
         cam.start()
         first = None
@@ -312,8 +347,8 @@ def main() -> None:
         reason = "" if first is not None and io_ok else ("no camera frame in 3 s" if first is None else "LED/buzzer driver")
         shared.set_outputs(io_ok, simulated=isinstance(out.driver, MockDriver))
         mon.start(now(), self_test_ok=first is not None and io_ok, reason=reason)
-        print(f"self-test {'passed' if not reason else 'FAILED: ' + reason} (outputs: {type(out.driver).__name__}); "
-              f"calibrating: look ahead, stay awake for {C.CALIB_S:.0f} s", flush=True)
+        say(f"self-test {'passed' if not reason else 'FAILED: ' + reason} (outputs: {type(out.driver).__name__}); "
+              f"calibrating: look ahead, stay awake for {C.CALIB_S:.0f} s")
 
         next_t, last_frame_t, last_print = now(), now(), -1.0
         last_preview = -1.0
@@ -328,18 +363,17 @@ def main() -> None:
                 try:
                     drv.apply(t, act)
                 except Exception as e:  # noqa: BLE001  a bad driver action must never stop the monitor
-                    print(f"action {act.get('action')} failed: {type(e).__name__}: {e}", flush=True)
+                    say(f"action {act.get('action')} failed: {type(e).__name__}: {e}")
             if fr is None:
                 if t - last_frame_t > C.CAMERA_STALL_S:
-                    mon.sm.camera_stall(t)
-                    cmd = mon.rules.arbiter.step(t, mon.sm.state)
+                    cmd = mon.stalled(t, t - last_frame_t)
                     out.update(t, cmd, drv.muted)
-                    shared.publish_fault(t, cmd.message, drv.muted, drv.profile["name"], trip=drv.trip_status(t))
+                    shared.publish_fault(t, cmd, drv.muted, drv.profile["name"], trip=drv.trip_status(t))
                     if not stalled:
                         drv.record(t, "fault", reason="camera stalled", message=cmd.message)
                         stalled = True
                     if t - last_print >= 1.0:
-                        print(f"[{t:7.1f}s] FAULT: {cmd.message}", flush=True)
+                        say(f"[{t:7.1f}s] FAULT: {cmd.message}")
                         last_print = t
                     time.sleep(0.05)
                 continue
@@ -363,7 +397,7 @@ def main() -> None:
                 try:
                     shared.set_preview(preview.render(img, res.landmarks))
                 except Exception as e:  # noqa: BLE001  the optional preview must never stop the monitor
-                    print(f"preview failed: {type(e).__name__}: {e}", flush=True)
+                    say(f"preview failed: {type(e).__name__}: {e}")
             times.append(ms)
             if raw is not None:
                 raw.write(img, None)  # never raises: a full queue drops the frame
@@ -373,18 +407,18 @@ def main() -> None:
                               closed_s=o.closed_s, l1_share=o.l1_share, l1_threshold=o.l1_threshold,
                               fps=mon.rules.health.fps, ms=ms)
                 except Exception as e:  # noqa: BLE001  the optional recording must never stop the monitor
-                    print(f"recording failed, stopped: {e}", flush=True)
+                    say(f"recording failed, stopped: {e}")
                     rec = None
             try:
                 drv.note_frame(o, ms)
             except Exception as e:  # noqa: BLE001  e.g. disk full: logging must never stop the monitor
                 if t - last_print >= 1.0:
-                    print(f"trip log/profile write failed: {type(e).__name__}: {e}", flush=True)
+                    say(f"trip log/profile write failed: {type(e).__name__}: {e}")
             shared.publish(o, fps=mon.rules.health.fps, ms=float(np.median(times[-24:])), muted=drv.muted,
                            profile=drv.profile["name"], calib_progress=mon.calibration_progress,
                            trip=drv.trip_status(t), learning=drv.learning_status())
             if t - last_print >= 1.0 or o.onsets:
-                print(status_line(o, mon.rules.health.fps, float(np.median(times[-24:]))), flush=True)
+                say(status_line(o, mon.rules.health.fps, float(np.median(times[-24:]))))
                 last_print = t
             if cv2 is not None:
                 bgr = cv2.cvtColor(fr.rgb, cv2.COLOR_RGB2BGR)
@@ -406,16 +440,17 @@ def main() -> None:
         # even if the one before fails.
         signal.signal(signal.SIGTERM, signal.SIG_IGN)
         signal.signal(signal.SIGINT, signal.SIG_IGN)
+        signal.signal(signal.SIGHUP, signal.SIG_IGN)
         for step in (out.close, drv.end_trip if drv else None, rec.close if rec else None, raw.close if raw else None, cam.stop, face.close):
             if step is None:
                 continue
             try:
                 step()
             except Exception as e:  # noqa: BLE001
-                print(f"shutdown: {getattr(step, '__qualname__', step)} failed: {e}", flush=True)
+                say(f"shutdown: {getattr(step, '__qualname__', step)} failed: {e}")
         if times:
-            print(f"processed {len(times)} frames, median {np.median(times):.1f} ms, p95 {np.percentile(times, 95):.1f} ms;"
-                  f" transitions {mon.sm.history}", flush=True)
+            say(f"processed {len(times)} frames, median {np.median(times):.1f} ms, p95 {np.percentile(times, 95):.1f} ms;"
+                  f" transitions {mon.sm.history}")
 
 
 if __name__ == "__main__":

@@ -14,7 +14,7 @@ import numpy as np
 
 from wakeguard import config as C
 from wakeguard.rules.arbiter import Arbiter, Command
-from wakeguard.rules.closure import ClosureTracker
+from wakeguard.rules.closure import BLINK_L, BLINK_R, EAR_L, EAR_R, ClosureTracker
 from wakeguard.rules.distraction import Distraction
 from wakeguard.rules.drowsiness import Drowsiness
 from wakeguard.rules.health import Health
@@ -38,7 +38,7 @@ class FrameOut:
     l1_share: float = 0.0
     l1_threshold: float = 0.0
     onsets: list[str] = field(default_factory=list)   # rule events of this frame, e.g. "L1:A2", "L2", "no_face"
-    command: Command | None = None
+    command: Command = field(default_factory=lambda: Command("calibrating", "blue"))  # Rules.step always sets it
     raw: np.ndarray | None = None
 
 
@@ -55,6 +55,13 @@ class Rules:
     def set_baseline(self, base13: np.ndarray) -> None:
         self.closure.set_baseline_from_raw(base13)
         self.distraction.set_baseline_from_raw(base13)
+
+    def new_driver(self) -> None:
+        """Forget what the previous driver built up (L1 windows, refractory, soft messages, time looking away).
+        L2/L3 stay as they are: they describe the eyes in front of the camera now."""
+        self.drowsy = Drowsiness(active=self.drowsy.active)
+        self.distraction = Distraction()
+        self.arbiter.acknowledge_l1()
 
     def step(self, t: float, raw13: np.ndarray | None, ema: float | None, muted: bool = False) -> FrameOut:
         face = raw13 is not None
@@ -106,6 +113,7 @@ class Monitor:
         self.base: np.ndarray | None = None
         self._calib: list[tuple[FaceInputs | None, float, np.ndarray | None]] = []
         self._calib_start: float | None = None
+        self._open_eyes: tuple[np.ndarray, np.ndarray] | None = None  # (blink, EAR) kept across calibration retries
         self.size = (C.FRAME_WIDTH, C.FRAME_HEIGHT)
 
     # --- life cycle ---------------------------------------------------------------------------------------------
@@ -114,10 +122,12 @@ class Monitor:
         self.sm.self_test_done(t, self_test_ok, reason)
         self._calib, self._calib_start = [], None
 
-    def recalibrate(self, t: float) -> None:
+    def recalibrate(self, t: float, new_driver: bool = False) -> None:
         """Only when the driver is awake: a drowsy calibration hides the drowsiness."""
+        if new_driver:
+            self.rules.new_driver()
         self.sm.recalibrate(t)
-        self._calib, self._calib_start, self.stream, self.base = [], None, None, None
+        self._calib, self._calib_start, self.stream, self.base, self._open_eyes = [], None, None, None, None
         self.alarm.reset()
         self.rules.closure.set_baseline(C.POP_BASE_BLINK, C.POP_BASE_EAR)
 
@@ -127,12 +137,38 @@ class Monitor:
             return 0.0
         return min(1.0, (self._calib[-1][1] - self._calib_start) / C.CALIB_S)
 
+    def _closed_share(self, raw: np.ndarray) -> float:
+        """Share of the calibration's face frames with closed eyes, against this driver's own open eyes: the most
+        open seen since calibration began, retries included (someone asleep through a whole retry has no open eyes in
+        it). Not against the population: one awake driver of ours reads 97% closed that way and could never finish.
+        Limit: eyes closed for nearly the whole first window leave nothing to compare with."""
+        lo, hi = C.CALIB_OPEN_PCT, 100 - C.CALIB_OPEN_PCT
+        blink = np.percentile(raw[:, [BLINK_L, BLINK_R]], lo, axis=0)
+        ear = np.percentile(raw[:, [EAR_L, EAR_R]], hi, axis=0)
+        if self._open_eyes is not None:
+            blink, ear = np.minimum(blink, self._open_eyes[0]), np.maximum(ear, self._open_eyes[1])
+        self._open_eyes = blink, ear
+        own = ClosureTracker()
+        own.set_baseline(tuple(blink), tuple(ear))
+        return float(np.mean([own.is_closed(r) for r in raw]))
+
+    def stalled(self, t: float, blind_s: float) -> Command:
+        """The camera has sent nothing for blind_s: the command for the outputs. An L3 that was sounding goes on for
+        L3_STALL_HOLD_S (a sleeping driver must not be left in silence), then the fault takes over."""
+        self.sm.camera_stall(t)
+        hold = self.rules.micro.level == 3 and blind_s < C.L3_STALL_HOLD_S
+        return self.rules.arbiter.step(t, self.sm.state, l2l3_level=3 if hold else 0,
+                                       unresponsive=hold and self.rules.micro.unresponsive)
+
     def _finish_calibration(self, t: float) -> str:
         found = np.array([c[0] is not None for c in self._calib])
         if found.mean() < C.CALIB_MIN_FACE:
             self._calib, self._calib_start = [], None
             return "calib_retry"
         raw = np.stack([c[2] if c[2] is not None else np.zeros(13) for c in self._calib])
+        if self._closed_share(raw[found]) > C.CALIB_MAX_CLOSED:
+            self._calib, self._calib_start = [], None  # closed eyes as the baseline would switch L2/L3 off
+            return "calib_retry"
         self.base = baseline(raw, found)
         w, h = self.size
         self.stream = EyeFeatureStream(self.base, w, h)
@@ -152,6 +188,8 @@ class Monitor:
         extra = []
         z = ema = None
         if self.sm.state == State.CALIBRATING:
+            if self._calib and t - self._calib[-1][1] > C.CAMERA_STALL_S:
+                self._calib, self._calib_start = [], None  # the clock ran on without frames: start over
             if self._calib_start is None:
                 self._calib_start = t
             self._calib.append((inp, t, raw13))

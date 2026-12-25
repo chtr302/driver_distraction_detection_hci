@@ -58,7 +58,7 @@ announced, never silent. Alert rules: `docs/design/scoring-water-tank.md`. Model
 
 ## Trips and the web API (2026-12-04, SPEC U1)
 - A trip is one file, `logs/trip_<YYYYmmdd_HHMMSS>.jsonl`. It starts when a calibration completes and no trip is
-  running; it ends on "end trip", app shutdown (Ctrl+C, SIGTERM) or a driver change. A recalibration by the same
+  running; it ends on "end trip", app shutdown (Ctrl+C, SIGTERM, SIGHUP) or a driver change. A recalibration by the same
   driver stays in the trip. Outside a trip nothing is logged, including L2/L3 and camera faults during calibration.
 - The camera loop is the only writer. POSTs queue an action in `web/state.Shared`; reviews are appended to the
   trip's file by that loop, also after `trip_end`; the latest answer wins.

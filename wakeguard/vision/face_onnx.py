@@ -118,7 +118,7 @@ class FaceOnnx:
         pad = np.array([(DET_SIZE - w * scale) / 2, (DET_SIZE - h * scale) / 2])
         canvas = cv2.warpAffine(rgb, np.array([[scale, 0, pad[0]], [0, scale, pad[1]]]), (DET_SIZE, DET_SIZE))
         x = (canvas.astype(np.float32) - 127.5) / 127.5
-        reg, logits = self._det.run(None, {self._det_in: x[None]})
+        reg, logits = map(np.asarray, self._det.run(None, {self._det_in: x[None]}))
         self.stats["detector_runs"] += 1
         scores = 1.0 / (1.0 + np.exp(-np.clip(logits[0, :, 0].astype(np.float64), -100, 100)))
         keep = scores >= self.detection_threshold
@@ -142,7 +142,7 @@ class FaceOnnx:
         m = cv2.getRotationMatrix2D((cx, cy), angle, MESH_SIZE / side)
         m[:, 2] += (MESH_SIZE / 2 - cx, MESH_SIZE / 2 - cy)
         crop = cv2.warpAffine(rgb, m, (MESH_SIZE, MESH_SIZE)).astype(np.float32) / 255.0
-        lm_raw, flag = self._mesh.run(None, {self._mesh_in: crop[None]})[:2]
+        lm_raw, flag = map(np.asarray, self._mesh.run(None, {self._mesh_in: crop[None]})[:2])
         lm = lm_raw.reshape(NUM_LANDMARKS, 3).astype(np.float64)
         inv = cv2.invertAffineTransform(m)
         lm[:, :2] = lm[:, :2] @ inv[:, :2].T + inv[:, 2]
@@ -196,8 +196,8 @@ class FaceOnnx:
 
         first = scr.copy()
         first[2] *= -1
-        s1 = np.linalg.norm(self._procrustes(first)[:3, 0])
-        s2 = np.linalg.norm(self._procrustes(metric(s1))[:3, 0])
+        s1 = float(np.linalg.norm(self._procrustes(first)[:3, 0]))
+        s2 = float(np.linalg.norm(self._procrustes(metric(s1))[:3, 0]))
         return self._procrustes(metric(s1 * s2)).astype(np.float32)
 
     # --- public -------------------------------------------------------------------------------------------------

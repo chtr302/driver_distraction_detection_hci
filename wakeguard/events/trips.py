@@ -16,7 +16,7 @@ ID_RE = re.compile(r"trip_[A-Za-z0-9_]+")
 REVIEWS = ("correct", "wrong")
 
 
-def alert_level(onset: str, active_arm: str) -> str | None:
+def alert_level(onset: str, active_arm: str | None) -> str | None:
     """Alert level of a rule onset, None when it did not reach the driver (other arms, silent distraction, ...)."""
     if onset in ("L2", "L3"):
         return onset
@@ -105,11 +105,12 @@ def list_trips(log_dir: Path) -> list[dict]:
 
 def append_review(log_dir: Path, trip_id: str, alert_id: int, value: str) -> None:
     """Camera loop only. Open-append-close, so it works for the running trip and for finished ones."""
-    trip = get_trip(log_dir, trip_id)
-    if trip is None or not 0 <= alert_id < len(trip["alerts"]) or value not in REVIEWS:
+    path = trip_path(log_dir, trip_id)
+    trip = None if path is None else _parse(path)
+    if path is None or trip is None or not 0 <= alert_id < len(trip["alerts"]) or value not in REVIEWS:
         raise ValueError(f"no such alert or bad value: {trip_id} #{alert_id} {value!r}")
     rec = {"type": "review", "alert_id": alert_id, "value": value, "wall": time.strftime("%Y-%m-%dT%H:%M:%S")}
-    with open(trip_path(log_dir, trip_id), "a+b") as f:
+    with open(path, "a+b") as f:
         f.seek(-1, 2)
         sep = b"" if f.read(1) == b"\n" else b"\n"  # do not glue the review onto a line cut by a power loss
         f.write(sep + (json.dumps(rec) + "\n").encode())

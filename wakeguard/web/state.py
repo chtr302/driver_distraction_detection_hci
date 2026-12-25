@@ -79,11 +79,13 @@ class Shared:
             self._published = time.monotonic()
             self._cond.notify_all()
 
-    def publish_fault(self, t: float, message: str, muted: bool, profile: str, trip: dict | None = None) -> None:
+    def publish_fault(self, t: float, cmd, muted: bool, profile: str, trip: dict | None = None) -> None:
+        """No frames from the camera. cmd is what the driver sees and hears: the fault, or an L3 that is still held."""
         with self._cond:
             self.seq += 1
-            self._snap = {**self._snap, "seq": self.seq, "t": round(t, 2), "state": "FAULT", "kind": "fault",
-                          "led": "white", "message": message, "muted": muted, "profile": profile, "face": False,
+            self._snap = {**self._snap, "seq": self.seq, "t": round(t, 2), "state": "FAULT", "kind": cmd.kind,
+                          "led": cmd.led, "message": cmd.message, "mutable": cmd.mutable, "pattern": cmd.pattern,
+                          "muted": muted, "profile": profile, "face": False,
                           **self._trip_fields(trip)}
             self._published = time.monotonic()
             self._cond.notify_all()
@@ -148,7 +150,7 @@ class Shared:
         if published is None:
             camera = ("unknown", "Chưa có dữ liệu từ camera")
         elif snap.get("state") == "FAULT":
-            camera = ("fail", snap.get("message") or "Camera không gửi hình")
+            camera = ("fail", (snap.get("kind") == "fault" and snap.get("message")) or "Camera không gửi hình")
         elif time.monotonic() - published > C.CAMERA_STALL_S:
             camera = ("unknown", "Không có dữ liệu mới từ camera")
         elif 0 < snap.get("fps", 0) < C.MIN_FPS:  # fps is 0 until the first measuring window is full
@@ -177,7 +179,10 @@ class Profiles:
 
     def __init__(self, folder: Path = C.PROFILE_DIR):
         self.folder = Path(folder)
-        self.folder.mkdir(parents=True, exist_ok=True)
+        try:
+            self.folder.mkdir(parents=True, exist_ok=True)
+        except OSError as e:  # the monitor runs without saved profiles
+            print(f"profile folder {self.folder}: {e}", flush=True)
 
     def _path(self, name: str) -> Path:
         if not NAME_RE.match(name):
@@ -213,6 +218,7 @@ class Profiles:
                 return prof
             raise ProfileClash(f"name {name!r} clashes with existing profile {prof['name']!r}")
         stamp = time.strftime("%Y%m%d_%H%M%S")
+        aside = p
         for n in range(100):
             aside = p.with_name(f"{p.name}.corrupt-{stamp}" + (f"-{n}" if n else ""))
             if not aside.exists():

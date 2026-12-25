@@ -9,6 +9,7 @@ import subprocess
 import threading
 import time
 from dataclasses import dataclass
+from typing import Any
 
 import cv2
 import numpy as np
@@ -94,6 +95,7 @@ class Picamera2Source:
 
 TUNING_DIR = "/usr/share/libcamera/ipa/rpi/vc4"
 RESTART_BACKOFF_S = 5.0
+HUNG_S = 10.0  # rpicam-vid runs but sends nothing for this long: restart it
 
 
 class RpicamSource:
@@ -129,7 +131,9 @@ class RpicamSource:
             "sensor_mode": list(sensor_size) if sensor_size else "auto",
             "tuning": tuning or "default", "noise_reduction": noise_reduction or "default",
         }
-        self._proc = None
+        self._proc: subprocess.Popen | None = None
+        self._alive = 0.0                       # monotonic time of the last frame, or of the last start
+        self._restart_at: float | None = None   # set while waiting to start an ended process again
         self._latest: Frame | None = None
         self._seq = 0
         self._read_seq = 0
@@ -137,49 +141,74 @@ class RpicamSource:
         self.restarts = 0
 
     def start(self) -> None:
+        self._alive = time.monotonic()
         self._proc = subprocess.Popen(self._cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                                       bufsize=0)
-        threading.Thread(target=self._reader, daemon=True).start()
+        threading.Thread(target=self._reader, args=(self._proc,), daemon=True).start()
 
-    def _reader(self) -> None:
+    def _reader(self, proc: subprocess.Popen) -> None:
+        """One thread per process; a thread whose process was replaced must not touch the new stream's state."""
+        out: Any = proc.stdout  # a raw stream (bufsize=0)
         buf = bytearray(self._frame_bytes)
         view = memoryview(buf)
         while True:
             got = 0
             while got < self._frame_bytes:
-                n = self._proc.stdout.readinto(view[got:])
+                n = out.readinto(view[got:])
                 if not n:
                     with self._cond:
-                        self._latest = None
-                        self._seq = -1  # stream ended
-                        self._cond.notify_all()
+                        if proc is self._proc:
+                            self._latest = None
+                            self._seq = -1  # stream ended
+                            self._cond.notify_all()
                     return
                 got += n
             t = time.monotonic_ns()
             yuv = np.frombuffer(buf, dtype=np.uint8).reshape(self._h * 3 // 2, self._w)
             rgb = cv2.cvtColor(yuv, cv2.COLOR_YUV2RGB_I420)
             with self._cond:
+                if proc is not self._proc:
+                    return
                 self._latest = Frame(rgb=rgb, t_grab_ns=t)
                 self._seq += 1
                 self._cond.notify_all()
 
-    def read(self, timeout: float = 2.0) -> Frame | None:
-        """Block until a frame newer than the last one returned arrives; None on timeout (never a repeat)."""
+    def read(self, timeout: float = 0.5) -> Frame | None:
+        """Block until a frame newer than the last one returned arrives; None on timeout (never a repeat).
+        Never waits longer than that, also while rpicam-vid is down: the caller announces the fault meanwhile."""
         with self._cond:
             self._cond.wait_for(lambda: self._seq != self._read_seq, timeout=timeout)
             if self._seq > 0 and self._seq != self._read_seq:
                 self._read_seq = self._seq
+                self._alive = time.monotonic()
                 return self._latest
             ended = self._seq == -1
-        if ended:  # rpicam-vid exited (camera unplugged / probe failed): back off instead of spinning
-            time.sleep(RESTART_BACKOFF_S)
-            self.stop()
-            with self._cond:
-                self._seq = self._read_seq = 0
-                self._latest = None
-            self.restarts += 1
-            self.start()
+        now = time.monotonic()
+        if ended and self._restart_at is None:  # rpicam-vid exited (camera unplugged / probe failed): back off
+            self._restart_at = now + RESTART_BACKOFF_S
+        if now >= self._restart_at if self._restart_at is not None else now - self._alive > HUNG_S:
+            self._restart()
+        elif ended:
+            time.sleep(min(timeout, 0.1))  # the wait above returns at once: do not spin
         return None
+
+    def _restart(self) -> None:
+        with self._cond:
+            old, self._proc = self._proc, None  # from here on the old reader thread is ignored
+            self._seq = self._read_seq = 0
+            self._latest = None
+        if old is not None:
+            old.kill()  # no terminate-and-wait: a hung process would block the camera loop
+            try:
+                old.wait(timeout=0.5)
+            except subprocess.TimeoutExpired:
+                pass
+        self.restarts += 1
+        self._restart_at = None
+        try:
+            self.start()
+        except OSError:
+            self._restart_at = time.monotonic() + RESTART_BACKOFF_S
 
     def metadata(self) -> dict:
         return {}
@@ -201,7 +230,7 @@ class Cv2Source:
 
     def __init__(self, index: int = CAMERA_INDEX, width: int = FRAME_WIDTH, height: int = FRAME_HEIGHT):
         self._index, self._width, self._height = index, width, height
-        self._cap = None
+        self._cap: Any = None  # cv2.VideoCapture once started
 
     def start(self) -> None:
         self._cap = cv2.VideoCapture(self._index)
@@ -236,7 +265,7 @@ class VideoFileSource:
 
     def __init__(self, path: str, realtime: bool = True):
         self.path, self.realtime = str(path), realtime
-        self._cap = None
+        self._cap: Any = None  # cv2.VideoCapture once started
         self._i = 0
         self._t0 = 0.0
         self.fps = 30.0

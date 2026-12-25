@@ -74,9 +74,11 @@ Three layers, each with its own job:
 | **L3 sleep** | eyes closed continuously ≥ 3.0 s (≥ 6 s: same, plus message "không phản hồi") | red LED, continuous tone until the eyes are open again for 2 s | **no** |
 | **Distraction** (added 2026-11-23; **experimental: logged, silent**, `DISTRACTION_ALERTS = False`) | head turned > 25 deg (yaw) or down > 20 deg (pitch) from the calibration pose, 3 s accumulated (on-road gaps < 0.5 s ignored; face lost right after looking away counts) | yellow LED, repeating "distraction" pattern until back on the road 1 s | **no** (proposal: 3 s away at 60 km/h is 50 m blind) |
 | **No face** | no face for > 10 s (also before calibration ends) | blue LED, screen message; one beep at onset, at most once every 5 min; state DEGRADED | n/a |
-| **Fault** | camera delivers no frame for 2 s | white LED, message "hệ thống KHÔNG giám sát được"; one beep per journey (Euro NCAP); state FAULT | n/a |
+| **Fault** | camera delivers no frame for 2 s; or the camera loop itself hangs for 5 s (`LOOP_STALL_S`, watched by the buzzer thread) | white LED, message "hệ thống KHÔNG giám sát được"; one beep per journey (Euro NCAP); state FAULT | n/a |
 
 Priority when several hold (`arbiter.py`): L3 > L2 > fault > distraction > L1 > no face / degraded > calibrating > ok.
+**L3 in a camera stall** (2026-12-25, team lead): an L3 that is sounding when the frames stop goes on for up to 30 s
+(`L3_STALL_HOLD_S`, chosen, not measured), then the fault takes over. An L2 is not held: it becomes the fault after 2 s.
 Slow processing (< 8 fps over 5 s) also gives DEGRADED. L2/L3 hold their alert while it is active: a second closure
 run before the eyes have been open 1 s (2 s for L3) continues the same alert instead of starting a new one.
 
@@ -86,6 +88,13 @@ Rules shared by all layers:
   sit at 0.43 with the eyes open).
 - L2/L3 run from the first frame, during calibration too, with population baselines until calibration ends. Euro
   NCAP has no learning period for microsleep/sleep, and today's 30 s calibration is a blind spot.
+- Calibration is refused and starts again (2026-12-25) when more than 35% of its face frames are closed against the
+  driver's own most open eyes since calibration began (`CALIB_MAX_CLOSED`), or when frames stopped for over 2 s.
+  Why: closed eyes taken as the baseline switched L2/L3 off for the whole trip. Compared with the driver, not with the
+  population: one of 9 own drivers reads 97% closed while awake against the population. Measured on 20 awake 30 s
+  windows (10 sessions, overlapping): highest 21%, all accepted. Not caught: eyes closed for nearly the whole first
+  window, because no open eyes were seen.
+- A change of driver clears the L1 windows, the 5 min refractory and the L1 message (2026-12-25); L2/L3 stay.
 - Timings are in seconds, not frames, so a slower Pi keeps the same behaviour.
 - RL (`feedback-learning.md`) may move only the L1 parameters, inside bounds already measured below:
   delta in [2.0, 3.0], share in [0.1, 0.5], window in {60, 120} s. It never changes L2, L3 or the no-face rule.

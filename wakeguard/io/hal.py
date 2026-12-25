@@ -6,6 +6,7 @@ Drivers do the pin work: GpioDriver (Pi, RGB LED active-low, buzzer active-high 
 MockDriver (records every change).
 Rules kept here, whatever the layer above asks:
   - a command with mutable=False sounds even when muted (L2/L3, distraction, CLAUDE.md: critical cannot be muted);
+  - when no command arrives for LOOP_STALL_S (the camera loop hangs), the ticker shows the fault by itself;
   - a continuous pattern beats a chime; a chime waits only while nothing continuous is sounding, else it is dropped.
 """
 from __future__ import annotations
@@ -16,8 +17,8 @@ import time
 from wakeguard import config as C
 from wakeguard.io.patterns import CHIMES, CONTINUOUS, Pattern
 
-LED_RGB = {"off": (0, 0, 0), "green": (0, 1, 0), "blue": (0, 0, 1), "yellow": (1, 1, 0), "red": (1, 0, 0),
-           "white": (1, 1, 1)}
+LED_RGB = {"off": (False, False, False), "green": (False, True, False), "blue": (False, False, True),
+           "yellow": (True, True, False), "red": (True, False, False), "white": (True, True, True)}
 
 
 class MockDriver:
@@ -101,6 +102,8 @@ class Annunciator:
         self._chime_start = 0.0
         self._thread: threading.Thread | None = None
         self._stop = threading.Event()
+        self._last_update: float | None = None  # when the camera loop last gave a command
+        self._abandoned = False
 
     def update(self, t: float, cmd, muted: bool = False) -> None:
         """Apply one Command (wakeguard.rules.arbiter.Command) at time t."""
@@ -108,6 +111,7 @@ class Annunciator:
         if muted and cmd.mutable:
             name = "silent"
         with self._lock:
+            self._last_update, self._abandoned = t, False
             self.driver.set_led(t, cmd.led)
             if name != self._cont_name:  # a new rhythm starts from its first beat
                 self._cont_name, self._cont, self._cont_start = name, CONTINUOUS[name], t
@@ -123,6 +127,19 @@ class Annunciator:
     def tick(self, t: float) -> bool:
         with self._lock:
             return self._tick_locked(t)
+
+    def watch(self, t: float) -> None:
+        """Called by the ticker thread: when the camera loop hangs, its last command (a green LED) must not stay.
+        A sounding L3 keeps going as long as in a camera stall."""
+        with self._lock:
+            if self._last_update is None or self._abandoned:
+                return
+            if t - self._last_update <= (C.L3_STALL_HOLD_S if self._cont_name == "sleep" else C.LOOP_STALL_S):
+                return
+            self._abandoned = True
+            self._cont_name, self._cont, self._cont_start = "silent", None, t
+            self._chime, self._chime_start = CHIMES["fault"], t
+            self.driver.set_led(t, "white")
 
     def _tick_locked(self, t: float) -> bool:
         if self._cont is not None:
@@ -160,7 +177,9 @@ class Annunciator:
     def start(self, clock=time.monotonic, period_s: float = 0.01) -> None:
         def run():
             while not self._stop.is_set():
-                self.tick(clock())
+                now = clock()
+                self.watch(now)
+                self.tick(now)
                 self._stop.wait(period_s)
         self._thread = threading.Thread(target=run, daemon=True, name="annunciator")
         self._thread.start()

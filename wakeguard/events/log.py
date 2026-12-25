@@ -21,7 +21,7 @@ from __future__ import annotations
 import hashlib
 import json
 import time
-from collections import Counter
+from collections import Counter, defaultdict
 from pathlib import Path
 
 import numpy as np
@@ -59,8 +59,8 @@ class EventLog:
         self._last_state: str | None = None
         self._last_t: float | None = None
         self._t0: float | None = None
-        self.state_s: Counter = Counter()
-        self.kind_s: Counter = Counter()
+        self.state_s: defaultdict[str | None, float] = defaultdict(float)  # seconds
+        self.kind_s: defaultdict[str | None, float] = defaultdict(float)
         self.events: Counter = Counter()
         self.users: Counter = Counter()
         self.frame_ms: list[float] = []

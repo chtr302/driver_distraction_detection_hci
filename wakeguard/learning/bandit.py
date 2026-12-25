@@ -28,7 +28,7 @@ class Bandit:
     arms = tuple(DEFAULT_ARMS)
 
     def __init__(self, rng: np.random.Generator | None = None):
-        self.post = {a: list(C.RL_PRIOR[a]) for a in self.arms}  # arm -> [alpha, beta]
+        self.post: dict[str, list[float]] = {a: list(C.RL_PRIOR[a]) for a in self.arms}  # arm -> [alpha, beta]
         self.updates = 0
         self.rng = rng or np.random.default_rng()
 
