@@ -3,13 +3,15 @@
    ~4 status updates per second do not swallow taps or typing. */
 'use strict';
 
-const KIND = { ok: 'An toàn', calibrating: 'Đang hiệu chuẩn', drowsy: 'Buồn ngủ', distracted: 'Mất tập trung',
+const KIND = { ok: 'An toàn', calibrating: 'Đang hiệu chuẩn', drowsy: 'Buồn ngủ', yawn: 'Ngáp nhiều', distracted: 'Không nhìn đường',
   microsleep: 'Ngủ gật!', sleep: 'Ngủ gật! Dừng xe', no_face: 'Không thấy mặt', degraded: 'Giám sát kém', fault: 'Lỗi hệ thống' };
-const LEVEL = { ok: '', calibrating: 'lv-info', drowsy: 'lv-warn', distracted: 'lv-warn', microsleep: 'lv-bad',
+const LEVEL = { ok: '', calibrating: 'lv-info', drowsy: 'lv-warn', yawn: 'lv-warn', distracted: 'lv-warn', microsleep: 'lv-bad',
   sleep: 'lv-bad', no_face: 'lv-info', degraded: 'lv-info', fault: 'lv-fault' };
 const STATE_VI = { BOOT: 'Đang khởi động', SELF_TEST: 'Đang tự kiểm tra', CALIBRATING: 'Đang chuẩn bị',
   MONITORING: 'Đang giám sát', DEGRADED: 'Giám sát kém', FAULT: 'Không giám sát được' };
-const ALERT = { L1: ['lv1', 'Buồn ngủ'], L2: ['lv2', 'Ngủ gật'], L3: ['lv2', 'Ngủ gật kéo dài'] };
+const ALERT = { L1: ['lv1', 'Buồn ngủ'], L2: ['lv2', 'Ngủ gật'], L3: ['lv2', 'Ngủ gật kéo dài'], yawn: ['lv1', 'Ngáp nhiều'],
+  distraction: ['lv1', 'Không nhìn đường'] };
+const REVIEWED = new Set(['L1', 'L2', 'L3']);  // the Đúng / Sai review feeds learning; only these levels have it
 const ITEM = { camera: 'Camera', outputs: 'Còi và đèn', ir_lamps: 'Đèn hồng ngoại', power: 'Nguồn · nhiệt độ' };
 const MARK = { ok: '✓', warn: '! chú ý', fail: '✗ lỗi', unknown: 'chưa rõ' };
 const ARM = { A1: 'nhạy nhất', A2: 'mặc định', A3: 'ít báo hơn', A4: 'ít báo nhất' };
@@ -144,7 +146,7 @@ function alertRows(trip) {
     const [cls, name] = ALERT[a.level] || ['lv1', a.level], key = `${trip.trip_id}/${a.alert_id}`;
     const value = app.pending[key] || a.review, detail = a.level !== 'L1' && a.detail ? ' ' + esc(a.detail) : '';
     const btn = (v, c, label) => `<button type="button" class="btn ${c}" data-act="review" data-trip="${esc(trip.trip_id)}" data-n="${a.alert_id}" data-v="${v}">${label}</button>`;
-    const answer = value && !app.editing[key]
+    const answer = !REVIEWED.has(a.level) ? '' : value && !app.editing[key]
       ? `<span class="rated">· đã đánh giá: ${value === 'correct' ? 'đúng' : 'sai'}<button type="button" class="link" data-act="edit" data-key="${esc(key)}">đổi</button></span>`
       : `<div class="act">${btn('correct', 'good', 'Đúng')}${btn('wrong', 'danger', 'Sai')}</div>`;
     return `<div class="ev"><span class="t">${clock(a.wall)}</span><div><span><span class="chiplv ${cls}" style="margin:0">${name}</span>${detail}</span> ${answer}</div></div>`;
@@ -170,6 +172,19 @@ function learningCard() {
   return `<div class="learning"><b>Hệ thống đang học${arm ? `: cấu hình ${esc(arm)}${ARM[arm] ? ` (${ARM[arm]})` : ''}` : ''}</b>
     <p>Đánh giá Đúng / Sai cho cảnh báo buồn ngủ giúp thiết bị chọn mức nhạy phù hợp với bạn.${n}
     Cảnh báo ngủ gật không bao giờ thay đổi.</p></div>`;
+}
+function rulesRows() {
+  const st = app.s && app.s.settings;
+  if (!st) return '<div class="row"><span>Cảnh báo quay đầu, cảnh báo ngáp<small>Chưa có dữ liệu từ thiết bị</small></span></div>';
+  const seg = (k, choices, cur, unit) => `<div class="seg" role="group">${choices.map(v => `<button type="button" class="${v === cur ? 'active' : ''}" aria-pressed="${v === cur}" data-act="rule" data-k="${k}" data-v="${v}">${v} ${unit}</button>`).join('')}</div>`;
+  const off = !st.distraction_alert;
+  const away = `<div class="seg" role="group"><button type="button" class="${off ? 'active' : ''}" aria-pressed="${off}" data-act="away-off">Tắt</button>${st.distraction_choices.map(v => {
+    const on = !off && v === st.distraction_s;
+    return `<button type="button" class="${on ? 'active' : ''}" aria-pressed="${on}" data-act="away" data-v="${v}">${v} giây</button>`; }).join('')}</div>`;
+  return `<div class="row" style="display:block"><span>Cảnh báo khi không nhìn đường quá<small>Của tài xế ${esc(app.s.profile || '')}. Khi bật, có thể kêu cả lúc xe đang dừng.</small></span>
+      ${away}</div>
+    <div class="row" style="display:block"><span>Cảnh báo nhẹ khi ngáp<small>Số lần ngáp trong 10 phút. Có thể tắt tiếng như cảnh báo buồn ngủ.</small></span>
+      ${seg('yawn_count', st.yawn_choices, st.yawn_count, 'lần')}</div>`;
 }
 function recalibrate() {
   ask('Hiệu chuẩn lại?', 'Chỉ hiệu chuẩn khi đang tỉnh táo: hiệu chuẩn lúc buồn ngủ sẽ làm hệ thống bỏ sót cơn buồn ngủ.', 'Hiệu chuẩn',
@@ -202,7 +217,9 @@ const views = {
         ${s.closure_weak ? `<div class="weak" role="note"><b>Nhận diện nhắm mắt có thể kém</b>
           <p>Lúc hiệu chuẩn, mắt đang nhìn xuống. Khi xe đã dừng, hãy hiệu chuẩn lại và nhìn thẳng ra đường.</p></div>` : ''}`);
       const c = s.trip_id && s.trip_counts;
-      set('stats', `<div class="stat"><b>${c ? c.L1 : '–'}</b><span>cảnh báo buồn ngủ</span></div><div class="stat"><b>${c ? c.L2 + c.L3 : '–'}</b><span>ngủ gật</span></div>`);
+      const yawns = s.trip_id && s.state !== 'CALIBRATING' && Number.isFinite(s.yawns) ? s.yawns : '–';
+      set('stats', `<div class="stat"><b>${c ? c.L1 : '–'}</b><span>cảnh báo buồn ngủ</span></div><div class="stat"><b>${c ? c.L2 + c.L3 : '–'}</b><span>ngủ gật</span></div>
+        <div class="stat"><b>${yawns}</b><span>lần ngáp, 10 phút gần nhất</span></div><div class="stat"><b>${c ? (c.distraction || 0) : '–'}</b><span>lần không nhìn đường</span></div>`);
       const off = live ? '' : 'disabled';
       const main = !s.trip_id && live && s.state !== 'CALIBRATING'
         ? '<button type="button" class="btn" data-act="recal">Hiệu chuẩn để bắt đầu chuyến</button>'
@@ -294,6 +311,7 @@ const views = {
       set('settings', `<div class="row"><span>Tắt tiếng cảnh báo nhẹ<small>Mặc định mỗi khi thiết bị khởi động</small></span>${sw('mute-default', app.muteDefault, 'Tắt tiếng cảnh báo nhẹ')}</div>
         <div class="row"><span>Giao diện tối ban đêm<small>Từ 18:00 đến 06:00, trên máy này</small></span>${sw('night', nightDark(), 'Giao diện tối ban đêm')}</div>
         <div class="row"><span>Xem camera trên trang chủ<small>Trên máy này. Hình không được lưu.</small></span>${sw('cam-home', camHome(), 'Xem camera trên trang chủ')}</div>
+        ${rulesRows()}
         <a class="row" href="#/device"><span>Tình trạng thiết bị</span><span class="rated">${deviceSummary()} ›</span></a>
         <p class="lock">🔒 Cảnh báo ngủ gật luôn kêu và không chỉnh được ngưỡng: đây là giới hạn an toàn của thiết bị.</p>`);
     },
@@ -387,6 +405,12 @@ document.addEventListener('click', e => {
   else if (act === 'cam-toggle') {
     hideCalibCam(!app.calibCamHidden);
   }
+  else if (act === 'rule') {
+    const k = b.dataset.k, v = Number(b.dataset.v);
+    action('set_rules', { [k]: v }).then(ok => ok && toast(`Cảnh báo sau ${v} lần ngáp trong 10 phút`));
+  }
+  else if (act === 'away') action('set_rules', { distraction_alert: true, distraction_s: Number(b.dataset.v) }).then(ok => ok && toast(`Cảnh báo khi không nhìn đường quá ${b.dataset.v} giây`));
+  else if (act === 'away-off') action('set_rules', { distraction_alert: false }).then(ok => ok && toast('Đã tắt cảnh báo quay đầu. Ngủ gật vẫn kêu.'));
   else if (act === 'mute-default') {
     const value = !app.muteDefault;
     post('api/settings', { mute_default: value }).then(ok => { if (ok) { app.muteDefault = value; render(); } });
@@ -418,7 +442,7 @@ function onStatus(s) {
   const before = app.s;
   app.s = s; app.online = true;
   if (s.t != null) addScore(s.t, s.ema);
-  const c = s.trip_counts || {}, key = `${s.trip_id}|${c.L1}|${c.L2}|${c.L3}`;
+  const c = s.trip_counts || {}, key = `${s.trip_id}|${c.L1}|${c.L2}|${c.L3}|${c.yawn}|${c.distraction}`;
   if (key !== tripKey) {
     tripKey = key;
     if (s.trip_id) loadTrip(s.trip_id);

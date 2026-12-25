@@ -7,6 +7,8 @@ Gaze per frame, relative to the driver's calibration (median over the calibratio
   v = (eyeLookUpLeft + eyeLookUpRight)/2 - (eyeLookDownLeft + eyeLookDownRight)/2 (> 0: up)
 Combined direction = head angle + k x gaze, k in degrees per blendshape unit (searched; sign found from the data).
 Off road = |yaw_dir| > Y or pitch_dir < -P, accumulated >= 3 s with 0.5 s gaps (as wakeguard/rules/distraction.py).
+Out of date (2026-12-25): looking DOWN raises the pitch, so `pitch_dir < -P` tests looking up. The runtime rule had the
+same mistake and is fixed; this script is left as it was when its published numbers were made.
 Scored on:
   NTHU-18 head_aside runs >= 3 s (recall), NTHU-18 nonsleepy head_normal + UTA alert (false / h),
   SUST not-drowsy clips (onsets / h: an upper bound, SUST has no gaze label).

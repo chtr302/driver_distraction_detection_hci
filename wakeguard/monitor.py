@@ -19,6 +19,7 @@ from wakeguard.rules.distraction import Distraction
 from wakeguard.rules.drowsiness import Drowsiness
 from wakeguard.rules.health import Health
 from wakeguard.rules.microsleep import Microsleep
+from wakeguard.rules.yawn import Yawn
 from wakeguard.state_machine import State, StateMachine
 from wakeguard.vision.features import EyeFeatureStream, baseline, raw_features
 
@@ -36,7 +37,10 @@ class FrameOut:
     closed_s: float = 0.0
     z: float | None = None
     ema: float | None = None
-    distracted: bool = False                            # head away (logged; alerts only if DISTRACTION_ALERTS)
+    distracted: bool = False                            # head away (logged; alerts only if the driver chose so)
+    yawns: int = 0                                      # yawns counted in the last YAWN_WINDOW_S
+    yawn_alert_n: int = 0                               # on a yawn alert frame: the count that raised it
+    distraction_s: float = 0.0                          # the driver's distraction time in use
     l1_share: float = 0.0
     l1_threshold: float = 0.0
     onsets: list[str] = field(default_factory=list)   # rule events of this frame, e.g. "L1:A2", "L2", "no_face"
@@ -53,6 +57,8 @@ class Rules:
         self.micro = Microsleep()
         self.drowsy = Drowsiness(active=active_arm) if active_arm else Drowsiness()
         self.distraction = Distraction()
+        self.distraction_alerts = C.DISTRACTION_ALERTS  # the driver's choice (app settings)
+        self.yawn = Yawn()
         self.health = Health()
         self.arbiter = Arbiter()
 
@@ -64,10 +70,13 @@ class Rules:
         """Forget what the previous driver built up (L1 windows, refractory, soft messages, time looking away).
         L2/L3 stay as they are: they describe the eyes in front of the camera now."""
         self.drowsy = Drowsiness(active=self.drowsy.active)
-        self.distraction = Distraction()
+        self.distraction = Distraction(self.distraction.need_s)  # the settings are the new driver's already
+        self.yawn = Yawn(self.yawn.need)
         self.arbiter.acknowledge_l1()
 
-    def step(self, t: float, raw13: np.ndarray | None, ema: float | None, muted: bool = False) -> FrameOut:
+    def step(self, t: float, raw13: np.ndarray | None, ema: float | None, muted: bool = False,
+             jaw: float | None = None) -> FrameOut:
+        """jaw: the jawOpen blendshape of this frame, None without a face (or from callers that do not have it)."""
         face = raw13 is not None
         out = FrameOut(t=t, state=self.sm.state.value, face=face, raw=raw13, ema=ema)
         ev = out.onsets
@@ -78,6 +87,7 @@ class Rules:
             ev += self.micro.step(t, face, out.closed, out.closed_s)
 
         l1_onset = distracted = False
+        yawn_onset = 0
         if self.sm.runs_l1:
             for arm, fired in self.drowsy.step(t, face, ema).items():
                 if fired:
@@ -85,8 +95,16 @@ class Rules:
                     l1_onset |= arm == self.drowsy.active
             if self.distraction.step(t, raw13):
                 ev.append("distraction")
+                if self.distraction_alerts:
+                    ev.append("distraction_alert")  # it reached the driver; "distraction" alone is only logged
             out.distracted = self.distraction.active
-            distracted = out.distracted and C.DISTRACTION_ALERTS
+            distracted = out.distracted and self.distraction_alerts
+            y = self.yawn.step(t, jaw if face else None)
+            ev += y
+            if "yawn_alert" in y:
+                yawn_onset = out.yawn_alert_n = self.yawn.alert_n
+            out.yawns = self.yawn.count(t)
+        out.distraction_s = self.distraction.need_s
         out.l1_share, out.l1_threshold = self.drowsy.share, self.drowsy.threshold
 
         h = self.health.step(t, face)
@@ -100,7 +118,7 @@ class Rules:
         out.command = self.arbiter.step(
             t, self.sm.state, l2l3_level=self.micro.level, unresponsive=self.micro.unresponsive,
             distracted=distracted, l1_onset=l1_onset, no_face_onset="no_face" in h,
-            no_face=self.health.no_face, slow=self.health.slow, muted=muted)
+            no_face=self.health.no_face, slow=self.health.slow, muted=muted, yawn_onset=yawn_onset)
         out.command.events = list(ev)
         return out
 
@@ -198,7 +216,8 @@ class Monitor:
         return ["calibrated"] + (["closure_weak"] if self.closure_weak else [])
 
     # --- per frame ------------------------------------------------------------------------------------------------
-    def step(self, t: float, inp: FaceInputs | None, width: int, height: int, muted: bool = False) -> FrameOut:
+    def step(self, t: float, inp: FaceInputs | None, width: int, height: int, muted: bool = False,
+             jaw: float | None = None) -> FrameOut:
         self.size = (width, height)
         raw13 = None if inp is None else raw_features(inp[0][None], inp[1][None], inp[2][None], width, height)[0]
         extra = []
@@ -215,7 +234,7 @@ class Monitor:
             x = self.stream.step(*inp, found=True, t_ms=t * 1000) if inp is not None else np.zeros(15, np.float32)
             self.alarm.step(x, inp is not None)
             z, ema = self.alarm.last_z, self.alarm.s
-        out = self.rules.step(t, raw13, ema, muted)
+        out = self.rules.step(t, raw13, ema, muted, jaw=jaw)
         out.z = z if inp is not None else None
         out.onsets[:0] = extra
         out.command.events[:0] = extra

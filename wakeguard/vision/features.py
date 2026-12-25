@@ -133,6 +133,14 @@ def ela_deg(lids: np.ndarray, width: int, height: int) -> np.ndarray:
     return np.stack(out, axis=1)
 
 
+def jaw_open(res) -> float | None:
+    """jawOpen blendshape of a FaceResult (yawn rule, wakeguard/rules/yawn.py), None without a face."""
+    from wakeguard.vision.face_types import BLENDSHAPE_NAMES
+    if not res.found or res.blendshapes is None:
+        return None
+    return float(res.blendshapes[BLENDSHAPE_NAMES.index("jawOpen")])
+
+
 def face_inputs(res) -> tuple[np.ndarray, np.ndarray, np.ndarray] | None:
     """FaceResult (wakeguard/vision/face_types) -> (blend (8,), eye_xy (12, 2), tf (16,)), or None without a face."""
     from wakeguard.vision.face_types import BLENDSHAPE_NAMES

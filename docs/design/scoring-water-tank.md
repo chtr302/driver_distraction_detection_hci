@@ -82,6 +82,18 @@ Priority when several hold (`arbiter.py`): L3 > L2 > fault > distraction > L1 > 
 Slow processing (< 8 fps over 5 s) also gives DEGRADED. L2/L3 hold their alert while it is active: a second closure
 run before the eyes have been open 1 s (2 s for L3) continues the same alert instead of starting a new one.
 
+**Corrections of 2026-12-25** (code review):
+- *Short face loss.* A face lost for up to 0.5 s (`closure.FACE_GAP_S`, chosen, not tuned) pauses the closure count; one
+  lost frame used to put it back to 0. Nothing fires during the pause. On 10 own sessions and 2 Pi takes (0.75 h) the
+  L2/L3 onsets are identical to before. With 5% of the frames dropped at random (Pi takes, 40 draws) L3 onsets per take go
+  from 0.75 to 3.48 of 3.5. The false rates below were measured with the old count and not repeated: the public
+  datasets are not on the dev machine.
+- *Time without frames* (over 2 s) does not count as closed: a blink on the first frame after a stall used to be an L3.
+- *Looking down.* Pitch goes UP when the head goes down; the distraction rule tested the opposite sign, so it caught
+  looking up. Fixed. The pitch part of every distraction rate in this file was measured with the wrong sign and is out
+  of date (yaw caused 47 of the 55 SUST onsets, pitch 1). On the Pi takes the fixed rule catches looking at the
+  laptop at the end of both; the 14 deg glance at the mute button stays below 20 deg.
+
 Rules shared by all layers:
 - Eyes closed = both `eyeBlink` > the driver's calibration baseline + 0.3 **and** both EARs < 0.7 × baseline EAR.
   Relative to the driver, not an absolute value, because the absolute `eyeBlink` depends on the camera (own sessions

@@ -8,7 +8,7 @@ Rule (chosen by lab/eval/tune_operating_point.py, docs/design/pipeline-gru.md "F
   per model m: z_m = episode logit - offset_m - threshold_m
     offset_m = median episode logit over the driver's first CALIB_S seconds with a face (trip-start calibration)
   z = mean of z_m over the models; s = EMA of z over face frames (alpha); drowsy = face and s > delta.
-The water tank (+5 / -2, warning 50, critical 100) stays in wakeguard/rules/water_tank.AlertManager, unchanged.
+The water tank (+5 / -2, warning 50, critical 100) is the old MLP baseline's, lab/baselines/mlp/water_tank.
 During calibration the decision is always "not drowsy" (the offset is not known yet).
 """
 from __future__ import annotations
@@ -51,8 +51,8 @@ class GruAlarm:
         x = np.asarray(x, np.float32).reshape(1, -1)
         z = np.empty(len(self.sess), np.float32)
         for i, sess in enumerate(self.sess):  # the GRU state runs on every frame, face or not (as in training)
-            ze, _, self.h[i] = sess.run(None, {"x": x, "h": self.h[i]})
-            z[i] = ze[0]
+            ze, _, h = sess.run(None, {"x": x, "h": self.h[i]})
+            self.h[i], z[i] = np.asarray(h), np.asarray(ze)[0]
         if not face_found:
             return False
         if self.offset is None:

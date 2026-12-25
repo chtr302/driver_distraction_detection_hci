@@ -35,7 +35,7 @@ from wakeguard.web.state import Profiles, Shared
 from wakeguard.vision.capture import apply_color_mode, open_source
 from wakeguard.vision.face_onnx import FaceOnnx
 from wakeguard.web import preview
-from wakeguard.vision.features import face_inputs
+from wakeguard.vision.features import face_inputs, jaw_open
 
 
 def say(text: str) -> None:
@@ -82,6 +82,7 @@ class Driver:
             self.profile, self._unsaved = profiles._new(name), True  # never written: the file may be someone else's
         self._save_profile()
         self._load_bandit()
+        self._load_rules()
         self.last_alert: dict | None = None  # most recent alert command, for feedback context (RL input)
 
     def _save_profile(self) -> None:
@@ -92,6 +93,41 @@ class Driver:
             self.profiles.save(self.profile)
         except OSError as e:
             say(f"profile not saved: {e}")
+
+    # --- driver settings: distraction time and yawn count, each only from its fixed list of choices ----------------
+    def _load_rules(self) -> None:
+        """The profile's settings; a missing or out-of-range value falls back to the default."""
+        saved = self.profile.get("rules")
+        if not isinstance(saved, dict):
+            saved = {}
+        r = self.mon.rules
+        on = saved.get("distraction_alert")
+        r.distraction_alerts = on if isinstance(on, bool) else C.DISTRACTION_ALERTS
+        try:
+            r.distraction.need_s = saved.get("distraction_s", C.DISTRACT_S)
+        except (ValueError, TypeError):
+            r.distraction.need_s = C.DISTRACT_S
+        try:
+            r.yawn.need = saved.get("yawn_count", C.YAWN_COUNT)
+        except (ValueError, TypeError):
+            r.yawn.need = C.YAWN_COUNT
+
+    def rules_settings(self) -> dict:
+        r = self.mon.rules
+        return {"distraction_alert": r.distraction_alerts, "distraction_s": r.distraction.need_s, "yawn_count": r.yawn.need,
+                "distraction_choices": list(C.DISTRACT_S_CHOICES), "yawn_choices": list(C.YAWN_COUNT_CHOICES)}
+
+    def _set_rules(self, act: dict) -> None:
+        r = self.mon.rules
+        if "distraction_alert" in act:
+            r.distraction_alerts = act["distraction_alert"]
+        if "distraction_s" in act:
+            r.distraction.need_s = act["distraction_s"]
+        if "yawn_count" in act:
+            r.yawn.need = act["yawn_count"]
+        self.profile["rules"] = {"distraction_alert": r.distraction_alerts, "distraction_s": r.distraction.need_s,
+                                 "yawn_count": r.yawn.need}
+        self._save_profile()
 
     # --- learning (RL): chooses among DEFAULT_ARMS only; L2/L3, mute and arbiter rules are out of its reach -----
     def _load_bandit(self) -> None:
@@ -218,7 +254,7 @@ class Driver:
     # --- per frame and per action -------------------------------------------------------------------------------
     def note_frame(self, o: FrameOut, ms: float) -> None:
         self._now = o.t
-        if o.command.kind in ("drowsy", "microsleep", "sleep", "distracted") and (
+        if o.command.kind in ("drowsy", "microsleep", "sleep", "distracted", "yawn") and (
                 self.last_alert is None or self.last_alert["kind"] != o.command.kind or o.onsets):
             self.last_alert = {"kind": o.command.kind, "t": round(o.t, 2), "events": list(o.onsets)}
         if "calibrated" in o.onsets and self.mon.base is not None:
@@ -258,6 +294,8 @@ class Driver:
             self.mon.rules.arbiter.acknowledge_l1()
         elif a == "recalibrate":
             self.mon.recalibrate(t)
+        elif a == "set_rules":
+            self._set_rules(act)
         elif a == "select_profile":
             new = self.profiles.load(act["name"])  # may refuse (name clash): then nothing below has happened
             changed = act["name"] != driver_before
@@ -267,6 +305,7 @@ class Driver:
             self.profile, self._unsaved = new, False
             self._save_profile()
             self._load_bandit()
+            self._load_rules()
             self.mon.recalibrate(t, new_driver=changed)  # a new driver needs their own baseline and offset
         info = {k: v for k, v in act.items() if k != "action"}
         if a == "feedback":
@@ -389,7 +428,7 @@ def main() -> None:
             img = apply_color_mode(rotate_frame(fr.rgb, a.rotate), a.color)
             h, w = img.shape[:2]
             res = face.detect(img)
-            o = mon.step(t, face_inputs(res), w, h, muted=drv.muted)
+            o = mon.step(t, face_inputs(res), w, h, muted=drv.muted, jaw=jaw_open(res))
             out.update(t, o.command, drv.muted)
             ms = (time.perf_counter() - p0) * 1000
             if t - last_preview >= preview.INTERVAL_S and shared.preview_wanted():  # only while a phone looks
@@ -416,7 +455,7 @@ def main() -> None:
                     say(f"trip log/profile write failed: {type(e).__name__}: {e}")
             shared.publish(o, fps=mon.rules.health.fps, ms=float(np.median(times[-24:])), muted=drv.muted,
                            profile=drv.profile["name"], calib_progress=mon.calibration_progress,
-                           trip=drv.trip_status(t), learning=drv.learning_status())
+                           trip=drv.trip_status(t), learning=drv.learning_status(), settings=drv.rules_settings())
             if t - last_print >= 1.0 or o.onsets:
                 say(status_line(o, mon.rules.health.fps, float(np.median(times[-24:]))))
                 last_print = t

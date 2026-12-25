@@ -52,12 +52,59 @@ def test_closure_is_relative_to_driver():
     assert not c.is_closed(None)
 
 
-def test_lost_face_breaks_closure():
+def closed_then(*rest):
+    """20 closed frames, then `rest` (None = no face). Returns the tracker and the duration after each of `rest`."""
     c = ClosureTracker()
     c.set_baseline_from_raw(BASE)
     for i in range(20):
         c.step(t_of(i), frame(closed=True))
-    assert c.step(t_of(20), None) == 0.0
+    return c, [c.step(t_of(20 + i), r) for i, r in enumerate(rest)]
+
+
+def test_lost_face_breaks_closure_after_half_a_second():
+    c, d = closed_then(*[None] * 7, frame(closed=True))
+    assert d[5] == pytest.approx(20 / FPS)                               # 6 frames = 0.5 s: paused
+    assert d[6] == 0.0                                                   # longer: broken
+    assert d[7] == pytest.approx(1 / FPS)                                # a new run
+
+
+def test_short_face_loss_pauses_closure():
+    c, d = closed_then(None, frame(closed=True))
+    assert d == pytest.approx([20 / FPS, 22 / FPS])
+
+
+def test_eyes_open_after_a_short_face_loss_end_the_run():
+    assert closed_then(None, frame())[1][1] == 0.0
+
+
+def test_nothing_fires_while_the_face_is_lost():
+    c, m = ClosureTracker(), Microsleep()
+    c.set_baseline_from_raw(BASE)
+    ev = []
+    for i in range(29):
+        raw = frame(closed=True) if i < 23 else None  # 1.92 s closed, then no face
+        d = c.step(t_of(i), raw)
+        ev += m.step(t_of(i), raw is not None, c.closed, d)
+    assert ev == []
+
+
+def test_l3_fires_despite_single_lost_frames():
+    c, m = ClosureTracker(), Microsleep()
+    c.set_baseline_from_raw(BASE)
+    ev = []
+    for i in range(60):
+        raw = None if i % 18 == 17 else frame(closed=True)  # a lost frame every 1.5 s
+        d = c.step(t_of(i), raw)
+        ev += m.step(t_of(i), raw is not None, c.closed, d)
+    assert ev[:2] == ["L2", "L3"]
+
+
+def test_time_without_frames_does_not_count_as_closed():
+    c = ClosureTracker()
+    c.set_baseline_from_raw(BASE)
+    c.step(0.0, frame())
+    assert c.step(6.0, frame(closed=True)) == pytest.approx(1 / FPS)  # a blink on the first frame after a stall
+    assert c.step(6.0 + 1 / FPS, frame(closed=True)) == pytest.approx(2 / FPS)
 
 
 # --- L2 / L3 --------------------------------------------------------------------------------------------------------
@@ -131,11 +178,31 @@ def test_distraction_3s_with_short_gaps():
     assert onsets == [FPS * 3 - 1 + 2]
 
 
+def test_distraction_looks_down_not_up():
+    # features.pose_deg: the nose dropping raises the pitch (synthetic rotation; "head drop" scene on the Pi, +27 deg)
+    down, up = Distraction(), Distraction()
+    for d in (down, up):
+        d.set_baseline_from_raw(BASE)
+    for i in range(48):
+        down.step(t_of(i), frame(pitch=30.0))
+        up.step(t_of(i), frame(pitch=-30.0))
+    assert down.active and not up.active
+
+
+def test_pitch_sign_of_the_pose_function():
+    from wakeguard.vision.features import pose_deg
+    a = np.radians(30)
+    m = np.eye(4)
+    m[:3, :3] = [[1, 0, 0], [0, np.cos(a), -np.sin(a)], [0, np.sin(a), np.cos(a)]]
+    assert (m[:3, :3] @ [0, 0, 1])[1] < 0                       # y is up: this turn drops the nose
+    assert pose_deg(m.reshape(1, 16))[0, 0] == pytest.approx(30)
+
+
 def test_distraction_clears_after_1s_on_road():
     d = Distraction()
     d.set_baseline_from_raw(BASE)
     for i in range(FPS * 4):
-        d.step(t_of(i), frame(pitch=-30.0))
+        d.step(t_of(i), frame(pitch=30.0))
     assert d.active
     for i in range(FPS * 4, FPS * 4 + FPS + 1):
         d.step(t_of(i), frame())

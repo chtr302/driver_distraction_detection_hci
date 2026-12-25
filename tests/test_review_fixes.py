@@ -314,7 +314,7 @@ def test_closed_terminal_ends_the_app_cleanly_but_nohup_is_respected(sig, ignore
             f"signal.signal(signal.SIGHUP, signal.{'SIG_IGN' if ignored else 'SIG_DFL'})\n"
             "import wakeguard.app as app, wakeguard.vision.capture as cap, numpy as np\n"
             "from pathlib import Path\n"
-            f"app.C.PROFILE_DIR = Path({str(tmp_path)!r})\n"
+            f"P = app.Profiles; app.Profiles = lambda: P(Path({str(tmp_path)!r}))\n"  # never the real folder
             "class Cam:\n"
             "    def start(self): threading.Timer(1.0, os.kill, (os.getpid(), signal.SIGHUP)).start()\n"
             "    def read(self): time.sleep(.03); return cap.Frame(rgb=np.zeros((48,64,3),np.uint8), t_grab_ns=0)\n"
@@ -326,3 +326,23 @@ def test_closed_terminal_ends_the_app_cleanly_but_nohup_is_respected(sig, ignore
                        cwd=os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     assert r.returncode == 0 and "camera stopped" in r.stdout, r.stderr[-800:]
     assert (float(r.stdout.split("ran ")[1]) > 3.5) == ignored
+    assert list(tmp_path.glob("*.json"))
+
+
+# --- yawns --------------------------------------------------------------------------------------------------------
+def test_no_face_is_shown_and_heard_over_a_yawn_message():
+    from wakeguard.rules.arbiter import Arbiter
+    a = Arbiter()
+    assert a.step(0.0, State.MONITORING, yawn_onset=3).kind == "yawn"
+    c = a.step(12.0, State.DEGRADED, no_face=True, no_face_onset=True)
+    assert (c.kind, c.chime) == ("no_face", "notice")
+    assert a.step(13.0, State.MONITORING).kind == "yawn"  # the face is back, the message goes on
+
+
+def test_new_driver_starts_with_no_yawns_and_keeps_their_own_settings():
+    mon = Monitor(alarm=FakeGru())
+    r = mon.rules
+    r.yawn.times, r.yawn.need, r.distraction.need_s = [1.0, 2.0], 5, 2.0
+    mon.start(0.0)
+    mon.recalibrate(3.0, new_driver=True)
+    assert (mon.rules.yawn.count(3.0), mon.rules.yawn.need, mon.rules.distraction.need_s) == (0, 5, 2.0)

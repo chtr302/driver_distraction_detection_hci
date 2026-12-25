@@ -73,7 +73,7 @@ Each event: start condition, end condition, exclusions (what it must not be conf
 | Eye closure run | closure true continuously; ends on an open frame with a face | squint from sun: needs EAR drop too (already in the rule) | NTHU framed `eyes_closed`, NTHU-18 | DECIDED |
 | Head drop (nod) | pitch falls faster than TBD °/s by more than TBD ° below baseline, within TBD s; or such a fall followed by face lost | looking at the dashboard: slow, no rebound, eyes open | NTHU-18 `head_nodding` frames, own `nodding` | PROPOSED |
 | Yawn | jawOpen above TBD for ≥ TBD s | talking and laughing: mouth opens and closes quickly; measure the oscillation and exclude it | NTHU `yawning` sequences (jawOpen p95 0.62 vs 0.01, pipeline-gru.md), own `yawn` | PROPOSED |
-| Long glance away | head off-road (yaw > 25°, pitch < -20°) accumulated ≥ 3 s, gaps < 0.5 s ignored | mirror checks: not separable with head pose alone (scoring-water-tank.md) | NTHU-18 `head_aside`, SUST | DECIDED, **silent** |
+| Long glance away | head off-road (yaw > 25°, pitch > +20° = looking down) accumulated ≥ 3 s, gaps < 0.5 s ignored | mirror checks: not separable with head pose alone (scoring-water-tank.md) | NTHU-18 `head_aside`, SUST | DECIDED, **silent** |
 | VATS | off-road time ≥ 10 s within 30 s, reset by ≥ 2 s on road | as above | as above | PROPOSED, silent (spec T4) |
 
 ---

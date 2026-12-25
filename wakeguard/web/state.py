@@ -20,7 +20,8 @@ from wakeguard.events import trips
 # action -> the only extra fields it may carry. Why: the camera loop passes them on as keyword arguments; an
 # unexpected key (e.g. "profile") once crashed it from a phone request (code review 2026-12-05).
 ACTIONS = {"mute": set(), "unmute": set(), "acknowledge": set(), "recalibrate": set(), "end_trip": set(),
-           "feedback": {"value"}, "select_profile": {"name"}, "review": {"trip_id", "alert_id", "value"}}
+           "feedback": {"value"}, "select_profile": {"name"}, "review": {"trip_id", "alert_id", "value"},
+           "set_rules": {"distraction_alert", "distraction_s", "yawn_count"}}
 FEEDBACK = {"useful", "false_alarm"}
 NAME_RE = re.compile(r"^[\w .-]{1,32}$", re.UNICODE)
 
@@ -57,7 +58,7 @@ class Shared:
             self._outputs = item
 
     def publish(self, out, *, fps: float, ms: float, muted: bool, profile: str, calib_progress: float,
-                trip: dict | None = None, learning: dict | None = None) -> None:
+                trip: dict | None = None, learning: dict | None = None, settings: dict | None = None) -> None:
         c = out.command
         with self._cond:
             self.seq += 1
@@ -70,7 +71,8 @@ class Shared:
                 "face": out.face, "closed_s": round(out.closed_s, 2),
                 "ema": None if out.ema is None else round(out.ema, 3), "delta": C.L1_DELTA,
                 "l1_share": round(out.l1_share, 3), "l1_threshold": out.l1_threshold,
-                "distracted": out.distracted, "fps": round(fps, 1), "ms": round(ms, 1), "muted": muted,
+                "distracted": out.distracted, "yawns": getattr(out, "yawns", 0), "settings": settings,
+                "fps": round(fps, 1), "ms": round(ms, 1), "muted": muted,
                 "profile": profile, "calib_progress": round(calib_progress, 3),
                 "calib_hint": out.calib_hint, "closure_weak": out.closure_weak,
                 "calib_gates": getattr(out, "calib_gates", None),
@@ -119,6 +121,16 @@ class Shared:
             raise ValueError("feedback value must be 'useful' or 'false_alarm'")
         if action == "select_profile" and not (isinstance(info.get("name"), str) and NAME_RE.match(info["name"])):
             raise ValueError("profile name: 1-32 letters, digits, space, . _ -")
+        if action == "set_rules":
+            if not info:
+                raise ValueError("set_rules needs distraction_alert, distraction_s or yawn_count")
+            if "distraction_alert" in info and not isinstance(info["distraction_alert"], bool):
+                raise ValueError("distraction_alert must be true or false")
+            d, y = info.get("distraction_s"), info.get("yawn_count")
+            if "distraction_s" in info and (type(d) not in (int, float) or d not in C.DISTRACT_S_CHOICES):
+                raise ValueError(f"distraction_s must be one of {list(C.DISTRACT_S_CHOICES)}")
+            if "yawn_count" in info and (type(y) is not int or y not in C.YAWN_COUNT_CHOICES):
+                raise ValueError(f"yawn_count must be one of {list(C.YAWN_COUNT_CHOICES)}")
         if action == "review":
             if info.get("value") not in trips.REVIEWS:
                 raise ValueError("review value must be 'correct' or 'wrong'")

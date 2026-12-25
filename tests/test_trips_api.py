@@ -70,9 +70,11 @@ def test_list_newest_first_with_counts(env):
     items = r.get_json()["trips"]
     assert [t["trip_id"] for t in items] == ["trip_20261202_090000", "trip_20261201_080000"]
     old = items[1]
-    assert old["driver"] == "An" and old["counts"] == {"L1": 1, "L2": 1, "L3": 0}  # L1:A1 is not the active arm
+    # L1:A1 is not the active arm; "distraction" alone is only logged ("distraction_alert" reached the driver)
+    want = {"L1": 1, "L2": 1, "L3": 0, "yawn": 0, "distraction": 0}
+    assert old["driver"] == "An" and old["counts"] == want
     assert old["open"] is False and old["duration_s"] > 0
-    assert items[0]["open"] is True and items[0]["counts"] == {"L1": 0, "L2": 1, "L3": 1}
+    assert items[0]["open"] is True and items[0]["counts"] == {"L1": 0, "L2": 1, "L3": 1, "yawn": 0, "distraction": 0}
 
 
 def test_detail_lists_alerts_in_order(env):

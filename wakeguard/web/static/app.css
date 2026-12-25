@@ -101,6 +101,7 @@ ul.checks li > span:last-child { white-space: nowrap; font-weight: 600; }
 .row a { color: var(--accent-strong); font-weight: 600; text-decoration: none; }
 a.row { color: var(--text); text-decoration: none; }
 .row small { display: block; color: var(--muted); font-size: 12px; }
+.row .seg { margin-top: 8px; }
 .switch { flex: none; width: 46px; height: 27px; border-radius: 999px; border: 1px solid var(--border); padding: 0;
           background: var(--surface-2); position: relative; cursor: pointer; }
 .switch::after { content: ""; position: absolute; left: 3px; top: 3px; width: 19px; height: 19px; border-radius: 50%;
@@ -140,7 +141,7 @@ dialog.confirm p { margin: 0 0 16px; }
   .content .card { padding: 16px; }
   .narrow { max-width: 560px; }
   .home { gap: 16px; }
-  .home-grid { grid-template-columns: 1.3fr 1fr 1fr; gap: 16px; }
+  .home-grid { grid-template-columns: 1.6fr 1fr 1fr 1fr 1fr; gap: 16px; }
   .home-grid .stats { display: contents; }
   .home-grid .stat { padding: 16px; }
   .hero .k { font-size: 30px; }

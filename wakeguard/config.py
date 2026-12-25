@@ -84,13 +84,27 @@ L3_UNRESPONSIVE_S = 6.0
 # Distraction: head away from the calibration pose (measured 2026-11-23 on NTHU-18 head_aside, untuned on own data)
 DISTRACT_YAW_DEG = 25.0
 DISTRACT_PITCH_DOWN_DEG = 20.0
-DISTRACT_S = 3.0             # accumulated off-road time
+DISTRACT_S = 3.0             # accumulated off-road time (default; each driver picks from DISTRACT_S_CHOICES)
+DISTRACT_S_CHOICES = (2.0, 3.0, 4.0, 5.0)  # per-driver setting, nothing above 5 s (Euro NCAP: 3-4 s)
 DISTRACT_GAP_S = 0.5         # on-road gaps shorter than this do not reset the count
 DISTRACT_CLEAR_S = 1.0       # back on road this long ends the alert
-# Experimental (2026-11-23): distraction is computed and logged but never drives the LED/buzzer. Why: up to 19
-# onsets/h on real-car awake clips (SUST) with no distraction labels to tell true from false; a noisy alert would
-# make drivers switch the whole system off, L2/L3 included. Turn on only after labelled in-car data.
+# Default for a driver who has not chosen: logged, silent. Since 2026-12-22 each driver may turn the alert on in the
+# app. Why off by default: up to 19 onsets/h on real-car awake clips (SUST, an upper bound: no distraction labels),
+# and no speed signal, so a long look away while stopped also alerts.
 DISTRACTION_ALERTS = False
+
+# Yawn: jawOpen > YAWN_JAW_OPEN held YAWN_HOLD_S counts one yawn; YAWN_COUNT yawns within YAWN_WINDOW_S give a soft
+# alert (mutable). Chosen 2026-12-21 on own data (10 sessions, 9 people, 60 acted yawns, 4 min of talking; labels
+# lag the script, so a yawn counts within 5 s after its label): 0.4 / 1.0 s caught 18 of 60 yawns, 1 count in all
+# the talking, 0 in normal driving and eye/nod segments. Acted yawns are short; real ones are longer.
+YAWN_JAW_OPEN = 0.4
+YAWN_HOLD_S = 1.0
+YAWN_CLOSE_S = 0.5           # mouth closed this long before the next yawn can count (one yawn, one count)
+YAWN_WINDOW_S = 600.0        # yawns counted over the last 10 min
+YAWN_COUNT = 3               # default; each driver picks from YAWN_COUNT_CHOICES
+YAWN_COUNT_CHOICES = (2, 3, 4, 5)
+YAWN_REFRACTORY_S = 600.0    # after an alert, the count starts again and no new alert for 10 min
+YAWN_DISPLAY_S = 30.0        # message stays this long (or until acknowledged)
 
 # Health
 NO_FACE_S = 10.0             # Euro NCAP: tell the driver within 10 s when monitoring is not possible

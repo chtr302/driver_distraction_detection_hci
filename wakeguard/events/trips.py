@@ -16,10 +16,18 @@ ID_RE = re.compile(r"trip_[A-Za-z0-9_]+")
 REVIEWS = ("correct", "wrong")
 
 
+LEVELS = ("L1", "L2", "L3", "yawn", "distraction")
+
+
 def alert_level(onset: str, active_arm: str | None) -> str | None:
-    """Alert level of a rule onset, None when it did not reach the driver (other arms, silent distraction, ...)."""
+    """Alert level of a rule onset, None when it did not reach the driver (other arms, single yawns, silent
+    distraction, ...). Older trips hold only "distraction", so their alert_ids do not change."""
     if onset in ("L2", "L3"):
         return onset
+    if onset == "yawn_alert":
+        return "yawn"
+    if onset == "distraction_alert":
+        return "distraction"
     return "L1" if onset == f"L1:{active_arm}" else None
 
 
@@ -58,7 +66,11 @@ def _parse(path: Path) -> dict | None:
                 a = {"alert_id": len(alerts), "wall": r.get("wall"), "level": level, "detail": "", "review": None}
                 if level == "L1" and "l1_share" in r:
                     a["detail"] = f"dấu hiệu buồn ngủ {r['l1_share']:.0%} thời gian gần đây"
-                elif level != "L1":
+                elif level == "yawn" and r.get("yawns"):
+                    a["detail"] = f"{r['yawns']} lần ngáp trong 10 phút"
+                elif level == "distraction" and r.get("distraction_s"):
+                    a["detail"] = f"không nhìn đường ≥ {_seconds(r['distraction_s'])}"
+                elif level in ("L2", "L3"):
                     if r.get("closed_s"):
                         a["detail"] = f"nhắm mắt ≥ {_seconds(r['closed_s'])}"
                     open_closures.append(a)
@@ -78,7 +90,7 @@ def _parse(path: Path) -> dict | None:
     else:  # still running, or cut off: only up to the last record (records are written on changes)
         ts = [r["t"] for r in recs[1:] if "t" in r]
         duration = round(ts[-1] - ts[0], 1) if ts else 0.0
-    counts = {level: sum(a["level"] == level for a in alerts) for level in ("L1", "L2", "L3")}
+    counts = {level: sum(a["level"] == level for a in alerts) for level in LEVELS}
     return {"trip_id": start["trip_id"], "start": start.get("wall"), "duration_s": duration,
             "driver": start.get("driver"), "counts": counts, "open": end is None, "alerts": alerts}
 

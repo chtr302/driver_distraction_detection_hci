@@ -3,10 +3,11 @@ by sound alone (scoring-water-tank.md). Each pattern is a list of (on_s, off_s) 
 their command holds, one-shot "chimes" play once.
 
   l1           3 short beeps, once                 drowsiness: a nudge, not an alarm
+  yawn         2 medium beeps, once                yawn count reached: softer than l1 (can be muted)
   notice       1 short beep, once                  no face (at most every 5 min)
   fault        1 long beep, once per journey       the monitor cannot see
   self_test    1 very short beep, at boot
-  distraction  double beep every ~1.5 s            (silent while experimental)
+  distraction  double beep every ~1.5 s            head turned away (time set per driver)
   microsleep   0.25 s on / 0.15 s off, fast        L2, cannot be muted
   sleep        continuous tone                     L3, cannot be muted
 """
@@ -52,6 +53,7 @@ CONTINUOUS = {
 }
 CHIMES = {
     "l1": Pattern(((0.10, 0.10), (0.10, 0.10), (0.10, 0.0)), repeat=False),
+    "yawn": Pattern(((0.30, 0.20), (0.30, 0.0)), repeat=False),
     "notice": Pattern(((0.15, 0.0),), repeat=False),
     "fault": Pattern(((1.0, 0.0),), repeat=False),
     "self_test": Pattern(((0.05, 0.0),), repeat=False),

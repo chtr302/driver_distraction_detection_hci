@@ -6,14 +6,17 @@
     GET  /api/status          snapshot (+ last 60 s of score history and recent events)
     GET  /api/stream          SSE, one snapshot per processed frame (at most ~4 per second per client)
     GET  /api/profiles        driver profiles
-    GET  /api/trips           {"trips": [trip_id, start, duration_s, driver, counts {L1,L2,L3}, open]}, newest first
+    GET  /api/trips           {"trips": [trip_id, start, duration_s, driver, counts {L1,L2,L3,yawn,distraction}, open]},
+                              newest first
     GET  /api/trips/<id>      the same plus alerts [alert_id, wall, level, detail, review]
     GET  /api/device          {"items": [id camera|outputs|ir_lamps|power, status ok|warn|fail|unknown, detail]}
     GET  /api/preview.jpg     camera preview (320x240 JPEG, face box and eye points), 204 until one is ready;
                               asking for it is what makes the camera loop produce it (web/preview.py)
     GET  /api/preview.mjpg    the same as a stream (multipart MJPEG): each new preview as it is made, for
                               PREVIEW_STREAM_S at most (the page reopens it), so a forgotten tab cannot keep it alive
-    POST /api/action          {"action": mute|unmute|acknowledge|recalibrate|feedback|select_profile|end_trip, ...}
+    POST /api/action          {"action": mute|unmute|acknowledge|recalibrate|feedback|select_profile|end_trip|set_rules,
+                              ...}; set_rules {distraction_alert: bool,
+                              distraction_s: 2|3|4|5, yawn_count: 2|3|4|5} for the current driver
     POST /api/trip/end        end the running trip
     POST /api/trips/<id>/alerts/<n>/review   {"value": correct|wrong}
     GET/POST /api/settings    {"mute_default": bool}: start muted (L1 beeps only) after the next boot; POST also

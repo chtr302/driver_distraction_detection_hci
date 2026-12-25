@@ -27,11 +27,12 @@ from pathlib import Path
 import numpy as np
 
 from wakeguard import config as C
-from wakeguard.events.trips import alert_level
+from wakeguard.events.trips import LEVELS, alert_level
 
 PARAMS = ("FPS", "CALIB_S", "CLOSURE_BLINK_DELTA", "CLOSURE_EAR_RATIO", "L1_WINDOW_S", "L1_DELTA", "L1_SHARE",
           "L1_REFRACTORY_S", "L2_CLOSED_S", "L3_CLOSED_S", "DISTRACT_YAW_DEG", "DISTRACT_PITCH_DOWN_DEG", "DISTRACT_S",
-          "DISTRACTION_ALERTS", "NO_FACE_S", "CAMERA_STALL_S", "MIN_FPS")
+          "DISTRACTION_ALERTS", "YAWN_JAW_OPEN", "YAWN_HOLD_S", "YAWN_WINDOW_S", "NO_FACE_S", "CAMERA_STALL_S",
+          "MIN_FPS")
 
 
 def model_version(model_dir: Path = C.MODELS_DIR / "eye_gru_v3") -> str:
@@ -50,7 +51,7 @@ class EventLog:
                 path, n = C.LOG_DIR / f"{stem}_{n + 1}.jsonl", n + 1
         self.path = Path(path)
         self.active_arm = active_arm
-        self.alerts = {"L1": 0, "L2": 0, "L3": 0}
+        self.alerts = {level: 0 for level in LEVELS}
         self._closure_s: float | None = None  # eye closure behind an L2/L3 onset, while it lasts
         self.path.parent.mkdir(parents=True, exist_ok=True)
         # line-buffered: each record reaches the OS at once, so a crash or power cut loses at most the current line
@@ -95,6 +96,10 @@ class EventLog:
             if out.ema is not None:
                 rec["ema"] = round(out.ema, 3)
             rec["l1_share"] = round(out.l1_share, 3)
+            if "yawn_alert" in out.onsets:
+                rec["yawns"] = out.yawn_alert_n
+            if "distraction" in out.onsets:
+                rec["distraction_s"] = out.distraction_s
             if "L2" in out.onsets or "L3" in out.onsets:
                 self._closure_s = rec["closed_s"] = round(out.closed_s, 2)
             self._write(rec)
