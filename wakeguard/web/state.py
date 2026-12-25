@@ -72,6 +72,7 @@ class Shared:
                 "l1_share": round(out.l1_share, 3), "l1_threshold": out.l1_threshold,
                 "distracted": out.distracted, "fps": round(fps, 1), "ms": round(ms, 1), "muted": muted,
                 "profile": profile, "calib_progress": round(calib_progress, 3),
+                "calib_hint": out.calib_hint, "closure_weak": out.closure_weak,
                 "calib_gates": getattr(out, "calib_gates", None),
                 "calib_failed_reason": getattr(out, "calib_failed_reason", None), **self._trip_fields(trip),
                 "learning": learning,

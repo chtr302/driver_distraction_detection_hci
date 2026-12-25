@@ -99,6 +99,8 @@ CAMERA_STALL_S = 2.0         # no frame this long -> FAULT
 L3_STALL_HOLD_S = 30.0       # an L3 that was sounding when the frames stopped keeps sounding this long, then FAULT
 LOOP_STALL_S = 5.0           # the camera loop gave the outputs no command for this long: they announce a fault alone
 CALIB_OPEN_PCT = 10          # percentile of the calibration window taken as the driver's own open eyes
+CALIB_MAX_BASE_BLINK = 0.5   # a baseline eyeBlink above this in either eye = eyelids half down (driver looking down)
+CALIB_LOOK_RETRIES = 2       # ask to look ahead and calibrate again this often, then accept it with a warning
 CALIB_MAX_CLOSED = 0.35      # more of the window closed against those open eyes: calibrate again (awake max 0.21)
 MIN_FPS = 8.0                # processed fps over HEALTH_FPS_WINDOW_S below this -> DEGRADED
 HEALTH_FPS_WINDOW_S = 5.0

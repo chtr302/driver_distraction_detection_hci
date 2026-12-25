@@ -38,6 +38,9 @@
 .hero .who { margin: 6px 0 0; font-size: 14px; }
 .hero .progress { margin: 10px 0 0; background: var(--surface); }
 .hero a { color: var(--accent-strong); font-weight: 600; font-size: 14px; display: inline-block; margin-top: 8px; }
+.weak { margin-top: 12px; padding: 12px 16px; border-radius: var(--radius); background: var(--tint-amber); border: 1px solid var(--border);
+  border-left: 4px solid var(--warn); }
+.weak p { margin: 4px 0 0; font-size: 14px; }
 .hero.lv-info { background: var(--surface); border-left-color: var(--muted); }
 .hero.lv-warn { background: var(--tint-amber); border-left-color: var(--warn); }
 .hero.lv-fault { background: var(--surface-2); border-left-color: var(--bad); }

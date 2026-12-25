@@ -94,6 +94,11 @@ Rules shared by all layers:
   population: one of 9 own drivers reads 97% closed while awake against the population. Measured on 20 awake 30 s
   windows (10 sessions, overlapping): highest 21%, all accepted. Not caught: eyes closed for nearly the whole first
   window, because no open eyes were seen.
+- Looking down during calibration (2026-12-25): when the baseline `eyeBlink` of either eye is above 0.5
+  (`CALIB_MAX_BASE_BLINK`), the lids were half down and closed eyes can no longer be told apart (own recordings S06,
+  S11, S12, checked on video). The app says "Nhìn thẳng ra đường, đừng nhìn màn hình" and calibrates again, at most
+  twice; then it accepts the baseline and shows "Nhận diện nhắm mắt có thể kém" for the whole trip (`closure_weak` in
+  the log). 5 of 10 own sessions would be asked; the two Pi takes of 2026-12-06 (at most 0.20) would not.
 - A change of driver clears the L1 windows, the 5 min refractory and the L1 message (2026-12-25); L2/L3 stay.
 - Timings are in seconds, not frames, so a slower Pi keeps the same behaviour.
 - RL (`feedback-learning.md`) may move only the L1 parameters, inside bounds already measured below:

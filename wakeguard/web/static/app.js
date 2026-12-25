@@ -30,6 +30,7 @@ const app = {
   profiles: null,
   device: null,
   muteDefault: null,
+  calibHinted: false, // the look-ahead hint was already showing at the last update
   calibCamHidden: false, // calibration screen shows the camera unless hidden on this visit
   score: [],          // [t, ema] for the 10-minute chart
 };
@@ -197,7 +198,9 @@ const views = {
       const pct = Math.round((s.calib_progress || 0) * 100);
       set('hero', `<div class="hero ${level}" role="status" aria-live="${urgent ? 'assertive' : 'polite'}"><div class="label">${label}</div><div class="k">${kind}</div>
         ${msg ? `<p class="msg">${esc(msg)}</p>` : ''}${who ? `<p class="who">${who}${s.muted ? ' · đã tắt tiếng nhẹ' : ''}</p>` : ''}
-        ${live && cal ? `<div class="progress"><i style="width:${pct}%"></i></div><a href="#/calib">Xem hiệu chuẩn · ${pct}% →</a>` : ''}</div>`);
+        ${live && cal ? `<div class="progress"><i style="width:${pct}%"></i></div><a href="#/calib">Xem hiệu chuẩn · ${pct}% →</a>` : ''}</div>
+        ${s.closure_weak ? `<div class="weak" role="note"><b>Nhận diện nhắm mắt có thể kém</b>
+          <p>Lúc hiệu chuẩn, mắt đang nhìn xuống. Khi xe đã dừng, hãy hiệu chuẩn lại và nhìn thẳng ra đường.</p></div>` : ''}`);
       const c = s.trip_id && s.trip_counts;
       set('stats', `<div class="stat"><b>${c ? c.L1 : '–'}</b><span>cảnh báo buồn ngủ</span></div><div class="stat"><b>${c ? c.L2 + c.L3 : '–'}</b><span>ngủ gật</span></div>`);
       const off = live ? '' : 'disabled';
@@ -254,8 +257,11 @@ const views = {
           <button type="button" class="btn ghost" data-act="recal">Hiệu chuẩn lại</button>`);
         return;
       }
+      if (s.calib_hint && !app.calibHinted) hideCalibCam(true); // "do not look at the screen": the picture invites it
+      app.calibHinted = !!s.calib_hint;
       const pct = Math.round((s.calib_progress || 0) * 100);
-      set('calib', `<p class="instruction center">Nhìn thẳng về phía trước</p>
+      set('calib', `<p class="instruction center">${s.calib_hint ? 'Nhìn thẳng ra đường, đừng nhìn màn hình' : 'Nhìn thẳng về phía trước'}</p>
+        ${s.calib_hint ? '<div class="weak" role="alert"><b>Đang đo lại</b><p>Lần vừa rồi mắt nhìn xuống nên chưa dùng được.</p></div>' : ''}
         <div class="ring" style="--p:${pct}" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100"><div>${pct}%</div></div>
         <ul class="checks"><li><span>Thấy mặt</span><span class="${s.face ? 'st-ok' : 'st-fail'}">${s.face ? '✓' : '✗ chưa thấy'}</span></li></ul>
         <p class="muted">Giữ tỉnh táo trong khoảng 30 giây. Nếu thiết bị ít thấy mặt, hiệu chuẩn tự bắt đầu lại.</p>`);
@@ -379,9 +385,7 @@ document.addEventListener('click', e => {
   else if (act === 'night') { store('wg-night', nightDark() ? '0' : '1'); applyTheme(); render(); }
   else if (act === 'cam-home') { store('wg-cam-home', camHome() ? '0' : '1'); render(); }
   else if (act === 'cam-toggle') {
-    app.calibCamHidden = !app.calibCamHidden;
-    const box = document.querySelector('.cam'); box.hidden = app.calibCamHidden; if (box.hidden) camStop(box.querySelector('img'));
-    b.textContent = app.calibCamHidden ? 'Hiện hình camera' : 'Ẩn hình camera';
+    hideCalibCam(!app.calibCamHidden);
   }
   else if (act === 'mute-default') {
     const value = !app.muteDefault;
@@ -440,6 +444,11 @@ setInterval(() => {  // slow refresh: closure lengths and reviews from other pho
 setInterval(applyTheme, 60000);
 /* Camera preview: one MJPEG stream per visible .cam box; asking is what makes the Pi produce it. The server ends a
    stream after 2 minutes, so it is reopened here; hidden boxes and hidden tabs close theirs. */
+function hideCalibCam(hidden) {
+  app.calibCamHidden = hidden;
+  const box = document.querySelector('.cam'); box.hidden = hidden; if (hidden) camStop(box.querySelector('img'));
+  $('cam-toggle').textContent = hidden ? 'Hiện hình camera' : 'Ẩn hình camera';
+}
 function camStop(img) { if (img.getAttribute('src')) { img.removeAttribute('src'); img.closest('.cam').classList.add('wait'); } }
 setInterval(() => {
   document.querySelectorAll('.cam').forEach(box => {

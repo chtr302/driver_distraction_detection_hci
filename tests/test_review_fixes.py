@@ -73,8 +73,35 @@ def test_after_the_retry_calibration_completes_and_l3_works():
 def test_awake_driver_with_narrow_eyes_still_calibrates():
     # measured on our own recordings: an awake person whose open eyes read as closed against the population
     mon = Monitor(alarm=FakeGru())
-    _, seen = drive(mon, 0.0, 31, lambda t: face(blink=0.6, ear=0.12))
-    assert "calibrated" in names(seen)
+    _, seen = drive(mon, 0.0, 91, lambda t: face(blink=0.6, ear=0.12))
+    assert [e for e in names(seen) if e.startswith("cal")] == ["calib_look_ahead"] * 2 + ["calibrated"]
+    assert "closure_weak" in names(seen) and mon.closure_weak  # accepted at last, with a warning
+
+
+def test_looking_down_is_asked_to_look_ahead_then_works():
+    mon = Monitor(alarm=FakeGru())
+    t, seen = drive(mon, 0.0, 31, lambda t: face(blink=0.6, ear=0.25))
+    assert "calib_look_ahead" in names(seen) and mon.sm.state == State.CALIBRATING
+    o = mon.step(t, face(), 640, 480)
+    assert "đừng nhìn màn hình" in o.command.message and not o.closure_weak
+    t, seen = drive(mon, t + DT, 62, lambda t: face())
+    assert "calibrated" in names(seen) and not mon.closure_weak
+    assert mon.step(t, face(), 640, 480).calib_hint == ""
+
+
+def test_recalibrating_clears_the_weak_warning():
+    mon = Monitor(alarm=FakeGru())
+    t, _ = drive(mon, 0.0, 91, lambda t: face(blink=0.6, ear=0.12))
+    mon.recalibrate(t)
+    assert not mon.step(t, face(), 640, 480).closure_weak
+
+
+def test_l3_beats_the_look_ahead_message():
+    mon = Monitor(alarm=FakeGru())
+    drive(mon, 0.0, 31, lambda t: face(blink=0.6, ear=0.25))
+    t, _ = drive(mon, 31.0, 35, lambda t: face(closed=True))
+    o = mon.step(t, face(closed=True), 640, 480)
+    assert o.command.kind == "sleep" and "DỪNG XE" in o.command.message
 
 
 def test_blinks_and_one_short_closure_do_not_block_calibration():

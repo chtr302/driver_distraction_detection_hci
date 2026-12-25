@@ -22,6 +22,8 @@ from wakeguard.rules.microsleep import Microsleep
 from wakeguard.state_machine import State, StateMachine
 from wakeguard.vision.features import EyeFeatureStream, baseline, raw_features
 
+LOOK_AHEAD = "Nhìn thẳng ra đường, đừng nhìn màn hình. Đang đo lại"
+
 FaceInputs = tuple  # (blend (8,), eye_xy (12, 2), tf (16,)) or None when no face
 
 
@@ -40,6 +42,8 @@ class FrameOut:
     onsets: list[str] = field(default_factory=list)   # rule events of this frame, e.g. "L1:A2", "L2", "no_face"
     command: Command = field(default_factory=lambda: Command("calibrating", "blue"))  # Rules.step always sets it
     raw: np.ndarray | None = None
+    calib_hint: str = ""                                # why the calibration started again, for the driver
+    closure_weak: bool = False                          # baseline taken with half-closed lids: L2/L3 may miss
 
 
 class Rules:
@@ -114,6 +118,7 @@ class Monitor:
         self._calib: list[tuple[FaceInputs | None, float, np.ndarray | None]] = []
         self._calib_start: float | None = None
         self._open_eyes: tuple[np.ndarray, np.ndarray] | None = None  # (blink, EAR) kept across calibration retries
+        self._reset_look()
         self.size = (C.FRAME_WIDTH, C.FRAME_HEIGHT)
 
     # --- life cycle ---------------------------------------------------------------------------------------------
@@ -122,11 +127,15 @@ class Monitor:
         self.sm.self_test_done(t, self_test_ok, reason)
         self._calib, self._calib_start = [], None
 
+    def _reset_look(self) -> None:
+        self._look_retries, self._calib_hint, self.closure_weak = 0, "", False
+
     def recalibrate(self, t: float, new_driver: bool = False) -> None:
         """Only when the driver is awake: a drowsy calibration hides the drowsiness."""
         if new_driver:
             self.rules.new_driver()
         self.sm.recalibrate(t)
+        self._reset_look()
         self._calib, self._calib_start, self.stream, self.base, self._open_eyes = [], None, None, None, None
         self.alarm.reset()
         self.rules.closure.set_baseline(C.POP_BASE_BLINK, C.POP_BASE_EAR)
@@ -160,16 +169,23 @@ class Monitor:
         return self.rules.arbiter.step(t, self.sm.state, l2l3_level=3 if hold else 0,
                                        unresponsive=hold and self.rules.micro.unresponsive)
 
-    def _finish_calibration(self, t: float) -> str:
+    def _finish_calibration(self, t: float) -> list[str]:
         found = np.array([c[0] is not None for c in self._calib])
         if found.mean() < C.CALIB_MIN_FACE:
             self._calib, self._calib_start = [], None
-            return "calib_retry"
+            return ["calib_retry"]
         raw = np.stack([c[2] if c[2] is not None else np.zeros(13) for c in self._calib])
         if self._closed_share(raw[found]) > C.CALIB_MAX_CLOSED:
             self._calib, self._calib_start = [], None  # closed eyes as the baseline would switch L2/L3 off
-            return "calib_retry"
-        self.base = baseline(raw, found)
+            return ["calib_retry"]
+        base = baseline(raw, found)
+        # Lids half down (looking at a screen) as "open eyes" leave closed eyes too little room to be told apart.
+        lids_down = max(base[BLINK_L], base[BLINK_R]) > C.CALIB_MAX_BASE_BLINK
+        if lids_down and self._look_retries < C.CALIB_LOOK_RETRIES:
+            self._look_retries += 1
+            self._calib, self._calib_start, self._calib_hint = [], None, LOOK_AHEAD
+            return ["calib_look_ahead"]
+        self.base, self.closure_weak, self._calib_hint = base, bool(lids_down), ""  # never refused for ever
         w, h = self.size
         self.stream = EyeFeatureStream(self.base, w, h)
         self.alarm.reset()
@@ -179,7 +195,7 @@ class Monitor:
         self.rules.set_baseline(self.base)
         self._calib = []
         self.sm.calibration_done(t)
-        return "calibrated"
+        return ["calibrated"] + (["closure_weak"] if self.closure_weak else [])
 
     # --- per frame ------------------------------------------------------------------------------------------------
     def step(self, t: float, inp: FaceInputs | None, width: int, height: int, muted: bool = False) -> FrameOut:
@@ -194,7 +210,7 @@ class Monitor:
                 self._calib_start = t
             self._calib.append((inp, t, raw13))
             if t - self._calib_start >= C.CALIB_S:
-                extra.append(self._finish_calibration(t))
+                extra += self._finish_calibration(t)
         elif self.stream is not None and self.sm.state in (State.MONITORING, State.DEGRADED):
             x = self.stream.step(*inp, found=True, t_ms=t * 1000) if inp is not None else np.zeros(15, np.float32)
             self.alarm.step(x, inp is not None)
@@ -203,4 +219,7 @@ class Monitor:
         out.z = z if inp is not None else None
         out.onsets[:0] = extra
         out.command.events[:0] = extra
+        out.calib_hint, out.closure_weak = self._calib_hint, self.closure_weak
+        if self._calib_hint and out.command.kind == "calibrating":
+            out.command.message = self._calib_hint
         return out
