@@ -16,6 +16,9 @@ last-reviewed: 2026-11-23
 ```
 wakeguard/
   app.py               product entry point: camera loop at 12 fps, self-test, camera-stall FAULT
+  driver.py            the person driving: profile, alert settings, learning updates, trip log, app actions
+                       (runs on the camera loop's thread; the web only queues actions)
+  console.py           say(): status lines for the terminal
   monitor.py           per-frame engine without I/O: Rules (all layers) and Monitor (calibration + GRU + Rules)
   config.py            constants and rule parameters, one place
   state_machine.py     BOOT -> SELF_TEST -> CALIBRATING -> MONITORING -> DEGRADED -> FAULT

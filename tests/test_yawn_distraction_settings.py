@@ -175,7 +175,7 @@ def test_distraction_alert_is_the_drivers_choice(on):
 
 
 def test_settings_survive_restart_and_belong_to_one_driver(tmp_path, monkeypatch):
-    from wakeguard.app import Driver
+    from wakeguard.driver import Driver
     from wakeguard.monitor import Monitor
     from wakeguard.web.state import Profiles
 

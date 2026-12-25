@@ -9,7 +9,8 @@ import numpy as np
 import pytest
 
 from wakeguard import config as C
-from wakeguard.app import Driver, say
+from wakeguard.console import say
+from wakeguard.driver import Driver
 from wakeguard.io.hal import Annunciator, MockDriver
 from wakeguard.monitor import Monitor
 from wakeguard.rules.arbiter import Command

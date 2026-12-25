@@ -11,7 +11,7 @@ import numpy as np
 import pytest
 
 from wakeguard import config as C
-from wakeguard.app import Driver
+from wakeguard.driver import Driver
 from wakeguard.events import trips
 from wakeguard.learning import bandit as B
 from wakeguard.monitor import FrameOut, Monitor, Rules
