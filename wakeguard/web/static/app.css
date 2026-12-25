@@ -168,3 +168,6 @@ dialog.confirm p { margin: 0 0 16px; }
 .cam-wait { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); font-size: 13px; }
 .cam:not(.wait) .cam-wait { display: none; }
 #dlg-text { white-space: pre-line; }  /* the calibration text has paragraphs */
+.photos { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin-top: 8px; max-width: 420px; }
+.photos img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 6px; background: var(--surface-2); }
+.why { margin: 0 0 10px; } .why ul { margin: 6px 0 0; padding-left: 18px; } .why li b { display: inline; }

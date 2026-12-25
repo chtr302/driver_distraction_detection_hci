@@ -121,7 +121,8 @@ class App:
         if a.record_raw:
             self.raw = Recorder(a.record_raw, fps=C.FPS, overlay=False, quality=90, backlog=6)
             say(f"recording raw frames to {self.raw.path} (test/dev only)")
-        self.drv = Driver(self.mon, profiles, a.profile, a.mute, source=a.video or a.backend)
+        self.drv = Driver(self.mon, profiles, a.profile, a.mute, source=a.video or a.backend,
+                          photos=self.shared.photos)
         if not a.no_web:
             from wakeguard.web.server import serve
             serve(self.shared, profiles, a.host, a.port)
@@ -191,6 +192,7 @@ class App:
 
         self.send_preview(t, img, res)
         self.record_video(img, res, o, ms)
+        self.take_photo(t, img, res, drv)
         self.report(t, o, ms, drv)
         if self.a.show:
             self.show_window(fr.rgb, o)
@@ -205,6 +207,15 @@ class App:
             self.shared.set_preview(preview.render(img, res.landmarks))
         except Exception as e:  # noqa: BLE001
             say(f"preview failed: {type(e).__name__}: {e}")
+
+    def take_photo(self, t: float, img: np.ndarray, res: FaceResult, drv: Driver) -> None:
+        """Pictures for judging an alert, only during a trip and only in memory."""
+        if drv.log is None or self.a.no_web:
+            return
+        try:
+            self.shared.photos.add(t, img, res.landmarks)
+        except Exception as e:  # noqa: BLE001
+            say(f"alert picture failed: {type(e).__name__}: {e}")
 
     def record_video(self, img: np.ndarray, res: FaceResult, o: FrameOut, ms: float) -> None:
         """Test recordings (--record, --record-raw)."""

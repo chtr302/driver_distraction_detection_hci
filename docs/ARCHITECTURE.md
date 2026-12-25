@@ -31,7 +31,8 @@ wakeguard/
   io/                  patterns.py (one rhythm per layer), hal.py (Annunciator, GpioDriver, MockDriver);
                        power.py (supply and temperature, shown on the device check page only);
                        esp32.py next
-  events/              log.py (writer: one JSONL per trip in logs/, decisions only, no images, trip summary),
+  events/              photos.py (pictures of an alert, in memory only until the driver answers);
+                       log.py (writer: one JSONL per trip in logs/, decisions only, no images, trip summary),
                        trips.py (read side: trip list, alerts; appends the driver's reviews)
   web/                 server.py (Flask: live status over SSE, actions, trips, reviews, device check, camera preview),
                        preview.py (320x240 JPEG with face box and eye points, made only while a phone asks),

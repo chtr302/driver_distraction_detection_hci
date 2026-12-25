@@ -12,6 +12,7 @@ from pathlib import Path
 
 from wakeguard import config as C
 from wakeguard.events import trips
+from wakeguard.events.photos import Photos
 
 # action -> extra fields it may carry
 ACTIONS = {"mute": set(), "unmute": set(), "acknowledge": set(), "recalibrate": set(), "start_trip": set(), "end_trip": set(),
@@ -30,6 +31,7 @@ class Shared:
         self._snap: dict = {"state": "BOOT", "seq": 0}
         self._hist: deque[tuple[float, float | None, float]] = deque(maxlen=int(history_s * C.FPS))
         self._events: deque[dict] = deque(maxlen=30)
+        self.photos = Photos()
         self.seq = 0
         self._published: float | None = None
         self._camera_stopped = False

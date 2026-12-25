@@ -12,6 +12,7 @@ from wakeguard import config as C
 from wakeguard.console import say
 from wakeguard.events import trips
 from wakeguard.events.log import EventLog
+from wakeguard.events.photos import Photos
 from wakeguard.learning import bandit as rl
 from wakeguard.monitor import FrameOut, Monitor
 from wakeguard.rules.drowsiness import DEFAULT_ARM
@@ -22,9 +23,10 @@ class Driver:
     """The current driver: profile, settings, learning and trip log."""
 
     def __init__(self, mon: Monitor, profiles: Profiles, name: str, muted: bool, source: str,
-                 rng: np.random.Generator | None = None):
+                 rng: np.random.Generator | None = None, photos: Photos | None = None):
         self.mon, self.profiles, self.source = mon, profiles, source
         self.rng = rng or np.random.default_rng()
+        self.photos = photos or Photos()
         self._now = 0.0
         self._onsets: list[tuple[float, str]] = []
         self._pending: dict[int, tuple[float, str]] = {}  # alert_id -> (time, answer)
@@ -187,6 +189,7 @@ class Driver:
     # --- trips ---
     def start_trip(self, t: float) -> None:
         """The bandit picks the L1 arm, then the trip log opens."""
+        self.photos.clear()
         self._refresh_probs()
         arm = self.bandit.sample() if C.RL_ENABLED else DEFAULT_ARM
         self.mon.rules.drowsy.active = arm
@@ -233,7 +236,11 @@ class Driver:
             self.profile["last_calibrated"] = time.strftime("%Y-%m-%dT%H:%M:%S")
             self._save_profile()
         if self.log is not None:
+            first = sum(self.log.alerts.values())  # the number of the next alert
             self.log.frame(o, ms)
+            levels = [v for e in o.onsets if (v := trips.alert_level(e, self.log.active_arm))]
+            for n, level in enumerate(levels, first):
+                self.photos.keep(self.log.path.stem, n, level, o.t)
             if C.RL_ENABLED:
                 try:
                     self._learn_frame(o)
@@ -249,6 +256,7 @@ class Driver:
             except (OSError, ValueError) as e:
                 say(f"review not saved: {e}")
                 return
+            self.photos.drop(act["trip_id"], act["alert_id"])
             if C.RL_ENABLED:
                 try:
                     self._review(t, act["trip_id"], act["alert_id"], act["value"])
@@ -279,6 +287,7 @@ class Driver:
             if changed:
                 self._flush_reviews()
                 self.last_alert = None
+                self.photos.clear()
             self.profile, self._unsaved = new, False
             self._save_profile()
             self._load_bandit()

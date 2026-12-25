@@ -151,6 +151,19 @@ async function review(id, n, value) {
 }
 
 /* ---------- shared pieces ---------- */
+function reviewWhy(trip) {  // once above the list, while an answer is still missing
+  if (!trip.alerts.some(a => REVIEWED.has(a.level) && !a.review && !app.pending[`${trip.trip_id}/${a.alert_id}`])) return '';
+  return `<div class="learning why"><b>Vì sao cần đánh giá?</b>
+    <p>Đánh giá kết quả cảnh báo này sẽ giúp hệ thống có thêm thông tin để cải tiến dần qua từng chuyến đi, giúp các cảnh báo buồn ngủ phù hợp với bạn hơn.</p>
+    <ul><li><b>Bấm Đúng:</b> Nếu lúc đó bạn buồn ngủ hoặc mắt nhắm</li>
+    <li><b>Bấm Sai:</b> Nếu lúc đó bạn tỉnh táo nhưng hệ thống vẫn đưa ra cảnh báo</li></ul></div>`;
+}
+function photoStrip(id, a) {
+  if (!a.photos) return '';
+  const url = n => `api/trips/${encodeURIComponent(id)}/alerts/${a.alert_id}/photos/${n}.jpg`;
+  return `<div class="photos">${Array.from({ length: a.photos }, (_, n) => `<img src="${url(n)}" alt="Ảnh ${n + 1} trước cảnh báo">`).join('')}</div>
+    <p class="hint">Ảnh tạm, xóa ngay khi bạn trả lời.</p>`;
+}
 function alertRows(trip) {
   return trip.alerts.slice().reverse().map(a => {
     const [cls, name] = ALERT[a.level] || ['lv1', a.level], key = `${trip.trip_id}/${a.alert_id}`;
@@ -158,7 +171,7 @@ function alertRows(trip) {
     const btn = (v, c, label) => `<button type="button" class="btn ${c}" data-act="review" data-trip="${esc(trip.trip_id)}" data-n="${a.alert_id}" data-v="${v}">${label}</button>`;
     const answer = !REVIEWED.has(a.level) ? '' : value && !app.editing[key]
       ? `<span class="rated">· đã đánh giá: ${value === 'correct' ? 'đúng' : 'sai'}<button type="button" class="link" data-act="edit" data-key="${esc(key)}">đổi</button></span>`
-      : `<div class="act">${btn('correct', 'good', 'Đúng')}${btn('wrong', 'danger', 'Sai')}</div>`;
+      : `${photoStrip(trip.trip_id, a)}<div class="act">${btn('correct', 'good', 'Đúng')}${btn('wrong', 'danger', 'Sai')}</div>`;
     return `<div class="ev"><span class="t">${clock(a.wall)}</span><div><span><span class="chiplv ${cls}" style="margin:0">${name}</span>${detail}</span> ${answer}</div></div>`;
   }).join('');
 }
@@ -237,7 +250,7 @@ const views = {
         : `<button type="button" class="btn" data-act="start" ${s.state === 'STANDBY' ? '' : 'disabled'}>Bắt đầu chuyến</button>`;
       set('home-actions', `${main}<button type="button" class="btn ghost ${s.muted ? 'on' : ''}" data-act="mute" ${off}>${s.muted ? 'Bật lại tiếng cảnh báo nhẹ' : 'Tắt tiếng cảnh báo nhẹ'}</button>`);
       const t = s.trip_id && app.details[s.trip_id];
-      const rows = t && t.alerts.length ? alertRows(t)
+      const rows = t && t.alerts.length ? reviewWhy(t) + alertRows(t)
         : `<p class="muted">${s.trip_id ? 'Chưa có cảnh báo nào.' : cal ? 'Đang hiệu chuẩn. Cảnh báo được ghi lại sau khi xong.' : 'Chưa có chuyến đang chạy.'}</p>`;
       set('home-alerts', `<div class="card"><h2>Cảnh báo trong chuyến</h2>${rows}</div>`);
       if (wide.matches) drawChart();
@@ -348,8 +361,8 @@ function tripBody(id, heading) {
   if (t === false) return '<p class="muted">Không tìm thấy chuyến này.</p>';
   if (!t) return '<p class="muted">Đang tải…</p>';
   const head = heading ? `<h2>${when(t.start)} · ${esc(t.driver || 'Không rõ tài xế')}</h2>` : '';
-  const sub = t.alerts.length ? 'Cảnh báo này đúng không? Câu trả lời giúp thiết bị hiểu bạn.' : 'Chuyến này không có cảnh báo.';
-  return `${head}<p class="muted" style="margin-bottom:10px">${sub}</p>${alertRows(t)}`;
+  if (!t.alerts.length) return `${head}<p class="muted">Chuyến này không có cảnh báo.</p>`;
+  return head + reviewWhy(t) + alertRows(t);
 }
 
 function drawChart() {

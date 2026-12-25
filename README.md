@@ -1,7 +1,8 @@
 # E05_DDD
 Offline driver drowsiness and distraction monitor for the Raspberry Pi 4. A camera watches the driver's eyes and head;
 an RGB LED and a buzzer warn the driver; a phone on the same Wi-Fi shows the status and the trip history.
-Everything runs on the device: no cloud calls, no images stored in the trip log.
+Everything runs on the device: no cloud calls, no images written to disk. A few pictures of each
+alert stay in memory until the driver answers "Đúng" or "Sai".
 
 ## How it works
 camera (12 fps) -> face landmarks -> 15 features, relative to the driver's own calibration -> GRU ensemble and rules

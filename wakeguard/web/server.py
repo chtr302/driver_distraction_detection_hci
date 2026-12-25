@@ -1,6 +1,7 @@
 """Web server (Flask) for the driver's phone: pages, live status and buttons.
 
-GET   /  /api/status  /api/stream  /api/profiles  /api/trips  /api/trips/<id>  /api/device  /api/settings
+GET   /  /api/status  /api/stream  /api/profiles  /api/trips  /api/trips/<id>  /api/trips/<id>/alerts/<n>/photos/<k>.jpg
+      /api/device  /api/settings
       /api/preview.jpg  /api/preview.mjpg
 POST  /api/action  /api/trip/end  /api/trips/<id>/alerts/<n>/review  /api/settings
 A POST only queues the action; the camera loop carries it out. No login: the Pi's own Wi-Fi is the protection."""
@@ -112,7 +113,18 @@ def create_app(shared: Shared, profiles: Profiles, log_dir: Path | None = None) 
     @app.get("/api/trips/<trip_id>")
     def get_trip(trip_id):
         trip = trips.get_trip(log_dir, trip_id)
-        return not_found() if trip is None else jsonify(live(trip))
+        if trip is None:
+            return not_found()
+        for a in trip["alerts"]:
+            a["photos"] = shared.photos.count(trip_id, a["alert_id"])
+        return jsonify(live(trip))
+
+    @app.get("/api/trips/<trip_id>/alerts/<int:alert_id>/photos/<int:n>.jpg")
+    def alert_photo(trip_id, alert_id, n):
+        jpeg = shared.photos.get(trip_id, alert_id, n)
+        if jpeg is None:
+            return Response(status=404)
+        return Response(jpeg, mimetype="image/jpeg", headers={"Cache-Control": "no-store"})
 
     @app.post("/api/trips/<trip_id>/alerts/<int:alert_id>/review")
     def review(trip_id, alert_id):
