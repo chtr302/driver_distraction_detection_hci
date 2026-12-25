@@ -1,5 +1,4 @@
 """Fixes from the code review of 2026-12-05: inputs from a phone or a damaged file must never stop the monitor."""
-import json
 
 import pytest
 

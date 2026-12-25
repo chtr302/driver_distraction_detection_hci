@@ -35,7 +35,7 @@ from torch import nn
 
 from lab.training.eye_dataset import load_all
 from lab.training.eye_eval import person_metrics, threshold_at_fpr
-from lab.training.gru_data import FACE, FPS, Crops, scaler
+from lab.training.gru_data import FPS, Crops, scaler
 from lab.training.gru_model import EyeGRU, n_params
 
 WIN_S, STRIDE_S, SKIP_S = 60.0, 30.0, 60.0

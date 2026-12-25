@@ -367,7 +367,7 @@ def main() -> None:
         res = run(people, "road", 0.6, args, **kw)
         rows.append((f"sensitivity (road, p_press 0.6): {label}", summary(res, args.hours)))
         results[f"sens/{label}"] = {"people": res, "summary": rows[-1][1]}
-        rows.append((f"   the same, UTA people only", summary({k: v for k, v in res.items() if k.startswith("UTA")}, args.hours)))
+        rows.append(("   the same, UTA people only", summary({k: v for k, v in res.items() if k.startswith("UTA")}, args.hours)))
         results[f"sens/{label}/UTA"] = {"summary": rows[-1][1]}
     print_overall(rows)
 

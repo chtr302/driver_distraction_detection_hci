@@ -2,7 +2,8 @@
 L1 drowsiness (state, minutes): share of the last W s with EMA(z) > ds >= p; then 5 min refractory. Target 0.5 FA/h, TPR >= 40%.
 L2 microsleep: continuous eye closure >= T s (T in [1, 2]). Target 0.01 FA/h. L3 sleep: closure >= 3 s, 0.005 FA/h.
 Sources: Euro NCAP Driver Engagement v1.1 (2025) 1.3.2-1.3.5, SD-201 v1.1 indicative values; EU 2021/1341 (sens > 40%)."""
-import itertools, sys
+import itertools
+import sys
 from pathlib import Path
 import numpy as np
 ROOT = Path.cwd(); sys.path.insert(0, str(ROOT))
